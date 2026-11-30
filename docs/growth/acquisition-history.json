@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-11-25",
+  "updatedAt": "2026-11-30",
   "strategyLock": {
     "status": "REVIEWED",
     "startedEt": "2026-08-24",
@@ -286,6 +286,26 @@
       "customers": 0,
       "outcome": "PUBLISHED",
       "notes": "Wed rotation; Admin SES 010001a2130721bb-…; cold pod needed AWS CLI v2 + npm ignore-scripts deps before runner succeeded"
+    },
+    {
+      "date": "2026-11-30",
+      "channel": "owned_social",
+      "platform": "facebook+instagram",
+      "market": "international",
+      "mode": "TRAIN",
+      "language": "en",
+      "hook": "train-en-question-consistency",
+      "destination": "/signup",
+      "campaign": "owned-train-en-20261130",
+      "contentId": "train-en-question-consistency",
+      "facebookPostId": "1138684902641972_122144522360773778",
+      "instagramPostId": "18158089699539777",
+      "traffic": null,
+      "signups": 0,
+      "profiles": 0,
+      "customers": 0,
+      "outcome": "PUBLISHED",
+      "notes": "Mon rotation; Admin SES 010001a22cc73acc-…; first pass failed (no aws CLI + husky deps); retry succeeded"
     }
   ],
   "doNotRepeat": [
