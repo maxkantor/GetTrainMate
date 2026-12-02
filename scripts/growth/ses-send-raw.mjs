@@ -48,12 +48,13 @@ export function sendRawMime({ fromEmail, raw, destinations }) {
       '--raw-message',
       fileUri
     ];
-    // Explicit Destinations so multi-inbox Admin To: lists are not dropped by SES.
+    // Explicit Destinations so multi-inbox Admin To: lists are delivered.
+    // AWS CLI list args must be: --destinations a@x b@y (NOT repeated --destinations flags).
     const dest = Array.isArray(destinations)
       ? destinations.filter(Boolean)
       : parseDestinationEmails(destinations);
-    for (const email of dest) {
-      args.push('--destinations', email);
+    if (dest.length) {
+      args.push('--destinations', ...dest);
     }
     const r = spawnSync('aws', args, { encoding: 'utf8' });
     if (r.status !== 0) {

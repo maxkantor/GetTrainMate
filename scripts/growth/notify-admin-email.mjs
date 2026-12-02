@@ -81,17 +81,29 @@ export async function sendAdminGrowthEmail({ subject, body, htmlBody }) {
     (process.env.ADMIN_EMAIL || process.env.SES_ADMIN_EMAIL || '').trim() ||
     getSsm('/gettrainmate/ses-admin-email', false);
   const recipients = parseAdminEmails(adminRaw);
-  const to = recipients.join(', ');
-  const sent = await sendRawSesEmail({
-    fromName: 'GetTrainMate Growth',
-    fromEmail: from,
-    to,
-    replyTo: 'partners@gettrainmate.com',
-    subject,
-    text: body,
-    html: htmlBody
-  });
-  return { ok: true, to, recipients, messageId: sent.messageId, subjectSent: subject };
+  // Send one SES message per inbox. A single multi-destination send can leave
+  // one ISP (e.g. BellSouth) without delivery even when Gmail succeeds.
+  const messageIds = [];
+  for (const recipient of recipients) {
+    const sent = await sendRawSesEmail({
+      fromName: 'GetTrainMate Growth',
+      fromEmail: from,
+      to: recipient,
+      replyTo: 'partners@gettrainmate.com',
+      subject,
+      text: body,
+      html: htmlBody
+    });
+    if (sent.messageId) messageIds.push(sent.messageId);
+  }
+  return {
+    ok: true,
+    to: recipients.join(', '),
+    recipients,
+    messageId: messageIds[0] || null,
+    messageIds,
+    subjectSent: subject
+  };
 }
 
 const invokedAsCli =
