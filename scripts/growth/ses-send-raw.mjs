@@ -8,7 +8,23 @@ import path from 'node:path';
 
 const REGION = process.env.AWS_REGION || 'us-east-1';
 
-export function sendRawMime({ fromEmail, raw }) {
+function parseDestinationEmails(...fields) {
+  const seen = new Set();
+  const out = [];
+  for (const field of fields) {
+    for (const part of String(field || '').split(/[,;]/)) {
+      const email = part.trim();
+      if (!email) continue;
+      const key = email.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push(email);
+    }
+  }
+  return out;
+}
+
+export function sendRawMime({ fromEmail, raw, destinations }) {
   if (!fromEmail) throw new Error('fromEmail required');
   if (!raw) throw new Error('raw required');
   const tmpDir = fs.mkdtempSync(
@@ -19,23 +35,27 @@ export function sendRawMime({ fromEmail, raw }) {
     const b64 = Buffer.isBuffer(raw) ? raw.toString('base64') : Buffer.from(raw).toString('base64');
     fs.writeFileSync(jsonPath, JSON.stringify({ Data: b64 }), 'utf8');
     const fileUri = `file://${jsonPath.replace(/\\/g, '/')}`;
-    const r = spawnSync(
-      'aws',
-      [
-        'ses',
-        'send-raw-email',
-        '--region',
-        REGION,
-        // --from uniquely prefixes --from-arn and is treated as an identity ARN.
-        '--source',
-        fromEmail,
-        '--cli-binary-format',
-        'base64',
-        '--raw-message',
-        fileUri
-      ],
-      { encoding: 'utf8' }
-    );
+    const args = [
+      'ses',
+      'send-raw-email',
+      '--region',
+      REGION,
+      // --from uniquely prefixes --from-arn and is treated as an identity ARN.
+      '--source',
+      fromEmail,
+      '--cli-binary-format',
+      'base64',
+      '--raw-message',
+      fileUri
+    ];
+    // Explicit Destinations so multi-inbox Admin To: lists are not dropped by SES.
+    const dest = Array.isArray(destinations)
+      ? destinations.filter(Boolean)
+      : parseDestinationEmails(destinations);
+    for (const email of dest) {
+      args.push('--destinations', email);
+    }
+    const r = spawnSync('aws', args, { encoding: 'utf8' });
     if (r.status !== 0) {
       throw new Error((r.stderr || r.stdout || 'SES send-raw-email failed').slice(0, 500));
     }
@@ -66,6 +86,7 @@ export async function sendRawSesEmail({
   html
 }) {
   const { buildAdminMime } = await import('./lib/admin-email-mime.mjs');
+  const destinations = parseDestinationEmails(to, bcc);
   const raw = await buildAdminMime({
     fromName,
     fromEmail,
@@ -76,5 +97,5 @@ export async function sendRawSesEmail({
     text,
     html: html || `<pre>${String(text || '').replace(/[<>&]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' }[c]))}</pre>`
   });
-  return { ...sendRawMime({ fromEmail, raw }), to };
+  return { ...sendRawMime({ fromEmail, raw, destinations }), to, destinations };
 }
