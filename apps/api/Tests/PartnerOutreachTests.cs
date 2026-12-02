@@ -686,6 +686,26 @@ public class PartnerOutreachTests
     }
 
     [Fact]
+    public void Crm_reply_extracts_mailbox_and_builds_subject_for_unmatched_inbound_thread()
+    {
+        // Bandit-style unmatched inbound: From display name + angle-addr, thread Subject present.
+        Assert.Equal(
+            "support@banditrunning.com",
+            PartnerOutreachService.ExtractMailboxEmail("Bandit Running <support@banditrunning.com>"));
+        Assert.Equal(
+            "Re: Help Bandit Running members find local training partners",
+            PartnerOutreachService.BuildCrmReplySubject(
+                "Help Bandit Running members find local training partners",
+                null));
+        // Null subject must not NRE — fall back to last message / default.
+        Assert.Equal("Re: prior subject", PartnerOutreachService.BuildCrmReplySubject(null, "prior subject"));
+        Assert.Equal("Re: GetTrainMate partner reply", PartnerOutreachService.BuildCrmReplySubject(null, null));
+        Assert.Equal("Re: already", PartnerOutreachService.BuildCrmReplySubject("Re: already", null));
+        Assert.Equal("", PartnerOutreachService.ExtractMailboxEmail(null));
+        Assert.Equal("", PartnerOutreachService.ExtractMailboxEmail("not-an-email"));
+    }
+
+    [Fact]
     public void Inbound_ignores_yahoo_dmarc_aggregate_report()
     {
         var raw =

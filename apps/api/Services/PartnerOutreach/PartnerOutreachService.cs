@@ -1291,24 +1291,35 @@ public sealed partial class PartnerOutreachService : IPartnerOutreachService
     public async Task<object> SendCrmReplyAsync(string threadId, string bodyText, string actor, bool confirmSend)
     {
         if (!confirmSend) throw new InvalidOperationException("Explicit Send confirmation is required.");
+        if (string.IsNullOrWhiteSpace(bodyText))
+            throw new InvalidOperationException("Reply body is required.");
         var settings = await LoadSettingsAsync();
         if (settings.PauseAllOutreach) throw new InvalidOperationException("pause_all_outreach");
         var thread = await _db.LoadAsync<PartnerThread>(threadId) ?? throw new KeyNotFoundException("Thread not found");
         var msgs = (await _db.QueryAsync<PartnerMessage>(threadId).GetRemainingAsync()).OrderBy(m => m.CreatedAt).ToList();
         var last = msgs.LastOrDefault();
-        var prospect = await _db.LoadAsync<PartnerProspect>(thread.ProspectId) ?? throw new KeyNotFoundException("Prospect not found");
-        var replySuppress = await _db.LoadAsync<PartnerSuppression>(prospect.Email.ToLowerInvariant());
+
+        // Unmatched inbound threads (e.g. Bandit Dec 2) may lack ProspectId — never LoadAsync(null/"").
+        var (prospect, toEmail) = await ResolveCrmReplyRecipientAsync(thread, msgs);
+        if (string.IsNullOrWhiteSpace(toEmail))
+            throw new InvalidOperationException("Reply recipient email is missing on this thread.");
+        if (string.IsNullOrWhiteSpace(FromEmail))
+            throw new InvalidOperationException("PARTNER_FROM_EMAIL is not configured.");
+
+        var replySuppress = await _db.LoadAsync<PartnerSuppression>(toEmail.ToLowerInvariant());
         if (replySuppress != null)
             throw new InvalidOperationException("suppressed");
+
+        var replySubject = BuildCrmReplySubject(thread.Subject, last?.Subject);
         var refs = msgs.Select(m => m.RfcMessageId).Where(s => !string.IsNullOrWhiteSpace(s)).Cast<string>().ToList();
         var rfcId = $"<po_reply_{Guid.NewGuid():N}@gettrainmate.com>";
         var html = $"<p>{System.Net.WebUtility.HtmlEncode(bodyText).Replace("\n", "<br>")}</p>";
         var raw = PartnerEmailMime.BuildRaw(
             PartnerOutreachRules.PartnerFromName,
             FromEmail,
-            prospect.Email,
-            ReplyTo,
-            thread.Subject.StartsWith("Re:", StringComparison.OrdinalIgnoreCase) ? thread.Subject : "Re: " + thread.Subject,
+            toEmail,
+            string.IsNullOrWhiteSpace(ReplyTo) ? FromEmail : ReplyTo,
+            replySubject,
             bodyText,
             html,
             inReplyTo: last?.RfcMessageId,
@@ -1319,8 +1330,8 @@ public sealed partial class PartnerOutreachService : IPartnerOutreachService
             MessageId = $"{DateTime.UtcNow:yyyy-MM-ddTHH:mm:ss.fffZ}#{Guid.NewGuid()}",
             Direction = "outbound",
             From = $"{PartnerOutreachRules.PartnerFromName} <{FromEmail}>",
-            To = prospect.Email,
-            Subject = thread.Subject,
+            To = toEmail,
+            Subject = replySubject,
             BodyText = bodyText,
             BodyHtmlSafe = html,
             DeliveryStatus = "queued",
@@ -1330,14 +1341,90 @@ public sealed partial class PartnerOutreachService : IPartnerOutreachService
             CreatedAt = DateTime.UtcNow
         };
         await _db.SaveAsync(pending);
-        var sesId = await _email.SendRawEmailAsync(FromEmail, prospect.Email, raw, Env("PARTNER_SES_CONFIGURATION_SET"));
+        var configSet = Env("PARTNER_SES_CONFIGURATION_SET");
+        var sesId = await _email.SendRawEmailAsync(
+            FromEmail,
+            toEmail,
+            raw,
+            string.IsNullOrWhiteSpace(configSet) ? null : configSet);
         pending.SesMessageId = sesId;
         pending.DeliveryStatus = "sent";
         await _db.SaveAsync(pending);
+        if (prospect != null && string.IsNullOrWhiteSpace(thread.ProspectId))
+            thread.ProspectId = prospect.ProspectId;
+        thread.Subject = string.IsNullOrWhiteSpace(thread.Subject) ? replySubject : thread.Subject;
         thread.MessageCount++;
         thread.LastMessageAt = DateTime.UtcNow;
         await _db.SaveAsync(thread);
-        return new { sesMessageId = sesId, threadId };
+        _log.LogInformation(
+            "CRM reply sent. ThreadId={ThreadId} ProspectId={ProspectId} To={To} SesMessageId={SesMessageId} Actor={Actor}",
+            threadId,
+            thread.ProspectId,
+            toEmail,
+            sesId,
+            actor);
+        return new { sesMessageId = sesId, threadId, to = toEmail, prospectId = thread.ProspectId };
+    }
+
+    /// <summary>
+    /// Resolve prospect + recipient for CRM reply. Handles unmatched inbound threads that were
+    /// stored without ProspectId (NullReferenceException on LoadAsync/Email before this fix).
+    /// </summary>
+    internal async Task<(PartnerProspect? Prospect, string ToEmail)> ResolveCrmReplyRecipientAsync(
+        PartnerThread thread,
+        IReadOnlyList<PartnerMessage> msgs)
+    {
+        if (!string.IsNullOrWhiteSpace(thread.ProspectId))
+        {
+            var byId = await _db.LoadAsync<PartnerProspect>(thread.ProspectId);
+            if (byId != null && !string.IsNullOrWhiteSpace(byId.Email) && byId.Email.Contains('@'))
+                return (byId, byId.Email.Trim());
+        }
+
+        var inboundFrom = msgs
+            .Where(m => string.Equals(m.Direction, "inbound", StringComparison.OrdinalIgnoreCase))
+            .Select(m => ExtractMailboxEmail(m.From))
+            .LastOrDefault(e => !string.IsNullOrWhiteSpace(e));
+        var outboundTo = msgs
+            .Where(m => string.Equals(m.Direction, "outbound", StringComparison.OrdinalIgnoreCase))
+            .Select(m => ExtractMailboxEmail(m.To))
+            .LastOrDefault(e => !string.IsNullOrWhiteSpace(e));
+        var candidate = inboundFrom ?? outboundTo;
+        if (string.IsNullOrWhiteSpace(candidate))
+            return (null, "");
+
+        var prospects = await _db.ScanAsync<PartnerProspect>(new List<ScanCondition>()).GetRemainingAsync();
+        var match = prospects.FirstOrDefault(p =>
+            !string.IsNullOrWhiteSpace(p.Email)
+            && string.Equals(p.Email.Trim(), candidate, StringComparison.OrdinalIgnoreCase));
+        if (match != null)
+            return (match, match.Email.Trim());
+
+        // Still allow a human reply to the inbound address even if prospect row is missing.
+        return (null, candidate);
+    }
+
+    internal static string BuildCrmReplySubject(string? threadSubject, string? lastMessageSubject)
+    {
+        var baseSubject = !string.IsNullOrWhiteSpace(threadSubject)
+            ? threadSubject.Trim()
+            : !string.IsNullOrWhiteSpace(lastMessageSubject)
+                ? lastMessageSubject.Trim()
+                : "GetTrainMate partner reply";
+        return baseSubject.StartsWith("Re:", StringComparison.OrdinalIgnoreCase)
+            ? baseSubject
+            : "Re: " + baseSubject;
+    }
+
+    internal static string ExtractMailboxEmail(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return "";
+        var s = raw.Trim();
+        var lt = s.LastIndexOf('<');
+        var gt = s.LastIndexOf('>');
+        if (lt >= 0 && gt > lt)
+            s = s[(lt + 1)..gt].Trim();
+        return s.Contains('@') ? s.Trim().ToLowerInvariant() : "";
     }
 
     public async Task<object> IngestInboundAsync(string rawMime, string dedupeKey)

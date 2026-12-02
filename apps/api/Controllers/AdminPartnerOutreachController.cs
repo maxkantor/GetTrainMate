@@ -16,17 +16,20 @@ public class AdminPartnerOutreachController : ControllerBase
     private readonly AutomatedMarketDiscoveryService _discovery;
     private readonly IPartnerDiscoveryJobService _jobs;
     private readonly IContactDiscoveryJobService _contactJobs;
+    private readonly ILogger<AdminPartnerOutreachController> _log;
 
     public AdminPartnerOutreachController(
         IPartnerOutreachService svc,
         AutomatedMarketDiscoveryService discovery,
         IPartnerDiscoveryJobService jobs,
-        IContactDiscoveryJobService contactJobs)
+        IContactDiscoveryJobService contactJobs,
+        ILogger<AdminPartnerOutreachController> log)
     {
         _svc = svc;
         _discovery = discovery;
         _jobs = jobs;
         _contactJobs = contactJobs;
+        _log = log;
     }
 
     string Actor() =>
@@ -384,10 +387,24 @@ public class AdminPartnerOutreachController : ControllerBase
     }
 
     [HttpPost("threads/{threadId}/reply")]
-    public async Task<IActionResult> Reply(string threadId, [FromBody] CrmReplyRequest req)
+    public async Task<IActionResult> Reply(string threadId, [FromBody] CrmReplyRequest? req)
     {
-        try { return Ok(await _svc.SendCrmReplyAsync(threadId, req.BodyText, Actor(), req.ConfirmSend)); }
-        catch (Exception ex) { return BadRequest(new { error = ex.Message }); }
+        try
+        {
+            if (req == null)
+                return BadRequest(new { error = "Request body is required." });
+            return Ok(await _svc.SendCrmReplyAsync(threadId, req.BodyText, Actor(), req.ConfirmSend));
+        }
+        catch (KeyNotFoundException ex)
+        {
+            _log.LogWarning(ex, "CRM reply thread/prospect not found. ThreadId={ThreadId}", threadId);
+            return NotFound(new { error = ex.Message });
+        }
+        catch (Exception ex)
+        {
+            _log.LogError(ex, "CRM reply failed. ThreadId={ThreadId} Actor={Actor}", threadId, Actor());
+            return BadRequest(new { error = ex.Message });
+        }
     }
 
     [HttpGet("metrics")]
