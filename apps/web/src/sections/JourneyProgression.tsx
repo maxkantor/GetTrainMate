@@ -1,14 +1,31 @@
 import React from 'react';
+import { Link } from 'react-router-dom';
 import { motion, useReducedMotion } from 'framer-motion';
 import { Container } from '@/components/layout/Container';
 import { Section } from '@/components/layout/Section';
 import { useI18n } from '@/hooks/useI18n';
+import { trackEvent } from '@/utils/analytics';
 import styles from './JourneyProgression.module.css';
 
 const STEPS = [
-  { mode: 'TRAIN', titleKey: 'landing.journey_train_title', bodyKey: 'landing.journey_train_body' },
-  { mode: 'VIBE', titleKey: 'landing.journey_vibe_title', bodyKey: 'landing.journey_vibe_body' },
-  { mode: 'DATE', titleKey: 'landing.journey_date_title', bodyKey: 'landing.journey_date_body' },
+  {
+    mode: 'TRAIN',
+    href: '/workout-partner/',
+    titleKey: 'landing.journey_train_title',
+    bodyKey: 'landing.journey_train_body',
+  },
+  {
+    mode: 'VIBE',
+    href: '/meet-people/',
+    titleKey: 'landing.journey_vibe_title',
+    bodyKey: 'landing.journey_vibe_body',
+  },
+  {
+    mode: 'DATE',
+    href: '/active-dating/',
+    titleKey: 'landing.journey_date_title',
+    bodyKey: 'landing.journey_date_body',
+  },
 ] as const;
 
 /** Bold TRAIN → VIBE → DATE differentiation — not three equal SaaS cards. */
@@ -34,12 +51,23 @@ export const JourneyProgression: React.FC = () => {
         <ol className={styles.strip}>
           {STEPS.map((step, i) => (
             <li key={step.mode} className={styles.stripItem} data-mode={step.mode}>
-              <div className={styles.stripModeRow}>
-                <span className={styles.stripMode}>{step.mode}</span>
-                {i < STEPS.length - 1 ? <span className={styles.stripArrow} aria-hidden>→</span> : null}
-              </div>
-              <h3 className={styles.stripTitle}>{t(step.titleKey)}</h3>
-              <p className={styles.stripBody}>{t(step.bodyKey)}</p>
+              <Link
+                to={step.href}
+                className={styles.stripLink}
+                onClick={() =>
+                  trackEvent('homepage_mode_card_clicked', {
+                    mode: step.mode,
+                    source_page: '/',
+                  })
+                }
+              >
+                <div className={styles.stripModeRow}>
+                  <span className={styles.stripMode}>{step.mode}</span>
+                  {i < STEPS.length - 1 ? <span className={styles.stripArrow} aria-hidden>→</span> : null}
+                </div>
+                <h3 className={styles.stripTitle}>{t(step.titleKey)}</h3>
+                <p className={styles.stripBody}>{t(step.bodyKey)}</p>
+              </Link>
             </li>
           ))}
         </ol>

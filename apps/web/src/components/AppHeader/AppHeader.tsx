@@ -245,6 +245,14 @@ export const AppHeader: React.FC = () => {
               </div>
             </div>
 
+            <RouterLink
+              to="/signup"
+              className={styles.mobileSignupBar}
+              onClick={() => setMobileOpen(false)}
+            >
+              {t('header.signup')}
+            </RouterLink>
+
             <button
               type="button"
               className={styles.mobileBtn}

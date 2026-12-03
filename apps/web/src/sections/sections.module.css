@@ -293,6 +293,18 @@ html[lang='zh'] .heroSansLine {
   align-items: center;
   gap: 10px;
   white-space: nowrap;
+  color: inherit;
+  text-decoration: none;
+  border-radius: 8px;
+  transition: opacity 0.15s ease, transform 0.15s ease;
+}
+
+a.heroJourneyItem:hover,
+a.heroJourneyItem:focus-visible {
+  opacity: 0.92;
+  outline: none;
+  text-decoration: underline;
+  text-underline-offset: 4px;
 }
 
 .heroJourneyIcon {
