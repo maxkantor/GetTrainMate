@@ -221,7 +221,17 @@ public sealed class AutomatedMarketDiscoveryService
                         verified = await _contactVerifier.TryVerifyAsync(siteUri, ct, contactPathLimit);
                 }
 
-                var hasEmail = verified != null;
+                // Contact accuracy: only attach an email that belongs to this prospect's own site
+                // (or is a mailto published on it). Anything else is parked for review.
+                ContactAssociation? mismatch = null;
+                if (verified != null)
+                {
+                    var association = ContactDiscoveryRules.AssessEmailAssociation(
+                        verified.Email, org.Website, null, verified.SourceUrl, verified.SourceType);
+                    if (!association.Matches) mismatch = association;
+                }
+
+                var hasEmail = verified != null && mismatch == null;
                 var scored = ScoreProspect(org, hasEmail);
 
                 var modes = PartnerAudience.RelevantModesFor(org.OrganizationType, org.OrganizationName);
@@ -247,6 +257,8 @@ public sealed class AutomatedMarketDiscoveryService
                     LandingUrl = landing,
                     DiscoverySource = org.DiscoverySource,
                     DiscoverySourceUrl = org.Website,
+                    // Official domain is the prospect's own website host, never an email domain.
+                    OfficialDomain = ContactDiscoveryRules.ResolveOfficialDomain(org.Website),
                     EmailSource = "public_listing",
                     FirstDiscoveredAt = DateTime.UtcNow,
                     LastEvaluatedAt = DateTime.UtcNow,
@@ -263,7 +275,54 @@ public sealed class AutomatedMarketDiscoveryService
                     ContactState = PartnerCrmLifecycle.ContactUnknown,
                 };
 
-                if (verified != null)
+                if (verified != null && mismatch != null)
+                {
+                    // Conflicting evidence: keep the candidate for admin review only. No email attached,
+                    // no qualification, no draft; OfficialDomain stays the website host.
+                    var now = DateTime.UtcNow;
+                    var conflict = mismatch.Conflict ?? mismatch.Method;
+                    prospect.Email = "";
+                    prospect.SourceUrl = org.Website;
+                    prospect.PendingReviewEmail = verified.Email.Trim().ToLowerInvariant();
+                    prospect.PendingReviewSourceUrl = verified.SourceUrl;
+                    prospect.PendingReviewConfidence = ContactDiscoveryRules.ConfidenceMedium;
+                    prospect.ContactConfidence = ContactDiscoveryRules.ConfidenceMedium;
+                    prospect.ContactDiscoveryStatus = ContactDiscoveryRules.DiscoveryReviewRequired;
+                    prospect.EmailVerificationStatus = "pending_review";
+                    prospect.EmailValidationStatus = "REVIEW_REQUIRED";
+                    prospect.EmailDiscoveryMethod = verified.SourceType ?? "website_page";
+                    prospect.LastContactResearchAt = now;
+                    prospect.LastContactResearchSummary =
+                        $"{now:yyyy-MM-dd} Contact candidate {prospect.PendingReviewEmail} found at {verified.SourceUrl} "
+                        + $"but not attached. Conflicting evidence: {conflict}";
+                    prospect.Status = "discovered";
+                    prospect.CrmLifecycle = PartnerCrmLifecycle.New;
+                    prospect.ContactState = PartnerCrmLifecycle.ContactNeeded;
+                    prospect.ContactabilityState = PartnerCrmLifecycle.ManualReview;
+                    prospect.ContactabilityScore = 0;
+                    prospect.ResearchAttempts = 1;
+                    prospect.LastResearchAt = now;
+                    prospect.NextResearchAt = null;
+                    PartnerCrmLifecycle.AppendTimelineEvent(
+                        prospect,
+                        "contact_review_required",
+                        $"Contact candidate needs review: {prospect.PendingReviewEmail}",
+                        now,
+                        new
+                        {
+                            pendingReviewEmail = prospect.PendingReviewEmail,
+                            sourceUrl = verified.SourceUrl,
+                            website = org.Website,
+                            emailDomain = mismatch.EmailDomain,
+                            siteHost = mismatch.SiteHost,
+                            conflict,
+                        });
+                    _log.LogInformation(
+                        "Contact mismatch for {Org}: {Conflict}", org.OrganizationName, conflict);
+                    marketReport.ContactsUnavailable++;
+                    report.ContactsUnavailable++;
+                }
+                else if (verified != null)
                 {
                     prospect.Email = verified.Email;
                     prospect.EmailNormalized = verified.Email.Trim().ToLowerInvariant();
@@ -279,8 +338,8 @@ public sealed class AutomatedMarketDiscoveryService
                         prospect.ContactName = verified.ContactName;
                     prospect.SourceVerifiedOn = verified.VerifiedOnUtc.ToString("yyyy-MM-dd");
                     prospect.EmailVerifiedOn = verified.VerifiedOnUtc.ToString("yyyy-MM-dd");
-                    prospect.OfficialDomain = verified.Email.Split('@')[1];
                     prospect.EmailVerificationStatus = "verified_public";
+                    prospect.ContactConfidence = ContactDiscoveryRules.ConfidenceHigh;
                     prospect.ContactDiscoveryStatus = ContactDiscoveryRules.DiscoveryEmailFound;
                     prospect.Status = "prospect";
                     prospect.CrmLifecycle = PartnerCrmLifecycle.Qualified;
@@ -289,7 +348,10 @@ public sealed class AutomatedMarketDiscoveryService
                     prospect.ContactabilityScore = scored.ContactQualityScore;
                     prospect.QualificationScore = scored.AcquisitionScore;
                     prospect.QualificationReasons = scored.ScoreExplanation;
-                    if (PartnerAudience.IsQualified(scored.AcquisitionScore, PartnerOutreachRules.DefaultMinAcquisitionScore))
+                    if (PartnerAudience.IsQualified(
+                            scored.AcquisitionScore,
+                            PartnerOutreachRules.DefaultMinAcquisitionScore,
+                            org.OrganizationType))
                         prospect.QualifiedAt = DateTime.UtcNow;
                     prospect.ResearchAttempts = 1;
                     prospect.LastResearchAt = DateTime.UtcNow;
@@ -488,10 +550,14 @@ public sealed class AutomatedMarketDiscoveryService
         return $"{seed.Country}-{seed.Market}-{slug}".Trim('-');
     }
 
+    /// <summary>Max AcquisitionScore for org types outside the auto-qualify allowlist (below the 40 threshold).</summary>
+    public const int NonQualifyingScoreCap = 25;
+
     /// <summary>
     /// Customer-acquisition likelihood 0–100 from audience + market + community + historical only.
     /// Contact quality is scored separately (ContactQualityScore / ContactabilityScore) and never
-    /// mixed into AcquisitionScore. Prefers pickleball/clubs/creators/community over generic gyms.
+    /// mixed into AcquisitionScore. Only allowlisted sports/fitness types can reach the qualify
+    /// threshold; community/creator/influencer/event_venue/unknown are capped below it.
     /// </summary>
     public static AcquisitionScoreResult ScoreProspect(DiscoveredOrganization org, bool hasEmail)
     {
@@ -512,7 +578,8 @@ public sealed class AutomatedMarketDiscoveryService
             _ => 14
         };
         if (name.Contains("pickleball") || name.Contains("pickle")) audience = Math.Max(audience, 30);
-        if (name.Contains("club") || name.Contains("crew") || name.Contains("community")) audience = Math.Min(30, audience + 2);
+        // No name boosts for club/crew/community/collective/social — those words match
+        // nightclubs, venues and non-sports orgs. Only the org type decides audience fit.
         if (name.Contains("planet fitness") || name.Contains("la fitness") || name.Contains("24 hour"))
             audience = Math.Min(audience, 12);
 
@@ -532,9 +599,6 @@ public sealed class AutomatedMarketDiscoveryService
             "gym" => 12,
             _ => 13
         };
-        if (name.Contains("community") || name.Contains("collective") || name.Contains("social"))
-            community = Math.Min(25, community + 2);
-
         // Historical category (0–20)
         var historical = type switch
         {
@@ -554,9 +618,20 @@ public sealed class AutomatedMarketDiscoveryService
 
         var acquisition = Math.Clamp(audience + market + community + historical, 0, 100);
 
+        // Commercial qualification: only allowlisted sports/fitness types can reach the auto-qualify
+        // threshold. community / creator / influencer / event_venue / unknown stay below it even
+        // with a verified email (contact quality never feeds this score).
+        var autoQualifies = PartnerAudience.IsAutoQualifyingType(type);
+        var capNote = "";
+        if (!autoQualifies && acquisition > NonQualifyingScoreCap)
+        {
+            capNote = $" [capped from {acquisition}: type '{(type.Length == 0 ? "unknown" : type)}' is not auto-qualifying]";
+            acquisition = NonQualifyingScoreCap;
+        }
+
         var explanation =
             $"audience={audience}/30 ({type}), market={market}/25 ({source}), " +
-            $"community={community}/25, category={historical}/20 → acquisition={acquisition}/100; " +
+            $"community={community}/25, category={historical}/20 → acquisition={acquisition}/100{capNote}; " +
             $"contactability={contact}/100 (email={hasEmail})";
 
         return new AcquisitionScoreResult

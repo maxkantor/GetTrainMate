@@ -192,12 +192,35 @@ public sealed partial class PartnerOutreachService
             replenishDeadline = DateTime.UtcNow.AddSeconds(Math.Min(20, Math.Max(0, (deadline - DateTime.UtcNow).TotalSeconds - 12)));
         allowReplenish = budget > 20 && DateTime.UtcNow < replenishDeadline;
 
+        // 1c) Advance an unfinished admin-started PartnerDiscoveryJob with the wall-clock left after sends.
+        // Jobs no longer depend solely on admin UI polling (GET discovery/jobs/{id} advanced one chunk per
+        // poll, and only while the page was open). Same AdvanceJobAsync, same ChunkBudget (26s) and
+        // maxMarketsPerRun (4) — no new AWS resources, no extra API calls. When a job advanced, the ad-hoc
+        // discovery below (steps 2 and 4) is skipped: the job already used this run's discovery capacity.
+        if (settings.AutoDiscoverProspects && allowReplenish && discovery == null
+            && DateTime.UtcNow < replenishDeadline)
+        {
+            var (jobSummary, jobNew) = await TryAdvanceMarketJobAsync(settings, replenishDeadline);
+            if (jobSummary != null)
+            {
+                discovery = jobSummary;
+                newProspects += jobNew;
+            }
+        }
+
         // 2) When inventory is below target/watermark, NEW discovery gets capacity (after sends).
-        if (settings.AutoDiscoverProspects && allowReplenish && (lowInventory || settings.KeepPipelineFull))
+        if (settings.AutoDiscoverProspects && allowReplenish && discovery == null
+            && (lowInventory || settings.KeepPipelineFull))
         {
             try
             {
                 var remain = replenishDeadline - DateTime.UtcNow;
+                // Contact research was starved here: this step used the WHOLE replenish window (Overpass +
+                // scrapes), so step 3 never ran while inventory was low. Reserve a slice for it when the
+                // window is large enough and there is backlog to research.
+                if (settings.AutoDiscoverContacts && remain.TotalSeconds >= ContactResearchReserveSeconds + 12
+                    && HasContactResearchBacklog(prospects))
+                    remain -= TimeSpan.FromSeconds(ContactResearchReserveSeconds);
                 if (remain.TotalSeconds >= 10)
                 {
                     using var cts = new CancellationTokenSource(remain);
@@ -239,7 +262,20 @@ public sealed partial class PartnerOutreachService
                 var researchMax = remain.TotalSeconds < 12
                     ? 1
                     : Math.Min(settings.ResearchContactsPerRun, lowInventory ? 8 : 4);
-                contacts = await ResearchContactNeededBatchAsync(researchMax, actor, replenishDeadline);
+
+                // 3a) An admin-started ContactDiscoveryJob (one prospect per advance) is also driven from here,
+                // so contact research continues with the admin page closed. While it is still running it owns
+                // this run's contact-research slot; once it completes the normal backoff-aware batch resumes.
+                var (contactJobSummary, contactJobStillRunning) =
+                    await TryAdvanceContactJobAsync(settings, replenishDeadline, researchMax);
+                if (contactJobSummary != null)
+                    contacts = contactJobSummary;
+                remain = replenishDeadline - DateTime.UtcNow;
+                if (!contactJobStillRunning && remain.TotalSeconds > 0)
+                {
+                    if (remain.TotalSeconds < 12) researchMax = 1;
+                    contacts = await ResearchContactNeededBatchAsync(researchMax, actor, replenishDeadline);
+                }
             }
             catch (Exception ex)
             {
@@ -348,6 +384,127 @@ public sealed partial class PartnerOutreachService
         };
     }
 
+    /// <summary>Wall-clock held back from ad-hoc discovery for contact research (SingleProbeBudget is 22s).</summary>
+    const int ContactResearchReserveSeconds = 24;
+
+    /// <summary>Idle time before the scheduler touches a job — anything fresher is being polled by the admin UI.</summary>
+    static readonly TimeSpan MarketJobIdle = TimeSpan.FromSeconds(35);   // > ChunkBudget (26s) in-flight window
+    static readonly TimeSpan ContactJobIdle = TimeSpan.FromSeconds(30);  // > one probe (22s) in-flight window
+
+    /// <summary>Cheap pre-check (already-loaded prospects): is there contact-research work that is not in backoff?</summary>
+    static bool HasContactResearchBacklog(List<PartnerProspect> prospects)
+    {
+        var now = DateTime.UtcNow;
+        return prospects.Any(p =>
+            !string.IsNullOrWhiteSpace(p.Website)
+            && !ContactDiscoveryRules.HasUsableEmail(p)
+            && p.ResearchAttempts < 5
+            && (p.NextResearchAt == null || p.NextResearchAt <= now));
+    }
+
+    /// <summary>
+    /// Advances one chunk of the oldest idle unfinished market job via the existing AdvanceJobAsync.
+    /// Requires a full ChunkBudget of wall-clock; never throws.
+    /// </summary>
+    async Task<(object? Summary, int NewProspects)> TryAdvanceMarketJobAsync(
+        PartnerOutreachSettingsRow settings, DateTime stopAt)
+    {
+        try
+        {
+            if (stopAt - DateTime.UtcNow < PartnerDiscoveryJobService.ChunkWallClock + TimeSpan.FromSeconds(2))
+                return (null, 0);
+            var jobs = _services.GetRequiredService<IPartnerDiscoveryJobService>();
+            var job = await jobs.FindAdvanceableJobAsync(MarketJobIdle);
+            if (job == null) return (null, 0);
+
+            var before = job.ProspectsFound;
+            var advanced = await jobs.AdvanceJobAsync(job.JobId);
+            await RefreshJobOwnedSettingsAsync(settings);
+            return (new
+            {
+                advancedBy = "scheduler",
+                jobKind = "market",
+                jobId = advanced.JobId,
+                status = advanced.Status,
+                stage = advanced.Stage,
+                progressPct = advanced.ProgressPct,
+                prospectsFound = advanced.ProspectsFound,
+            }, Math.Max(0, advanced.ProspectsFound - before));
+        }
+        catch (Exception ex)
+        {
+            _log.LogWarning(ex, "Scheduler could not advance market discovery job");
+            return (null, 0);
+        }
+    }
+
+    /// <summary>
+    /// Advances the active ContactDiscoveryJob (one prospect per AdvanceAsync) while a full probe budget
+    /// remains, up to <paramref name="maxSteps"/>. Returns whether the job is still running afterwards.
+    /// </summary>
+    async Task<(object? Summary, bool StillRunning)> TryAdvanceContactJobAsync(
+        PartnerOutreachSettingsRow settings, DateTime stopAt, int maxSteps)
+    {
+        try
+        {
+            var jobs = _services.GetRequiredService<IContactDiscoveryJobService>();
+            var job = await jobs.GetActiveAsync();
+            if (job == null || job.Status is not ("running" or "queued" or "starting"))
+                return (null, false);
+            // Fresh UpdatedAt means the admin UI (or an overlapping run) is already advancing it.
+            if (DateTime.UtcNow - job.UpdatedAt < ContactJobIdle)
+                return (null, true);
+
+            var probe = ContactDiscoveryRules.SingleProbeBudget + TimeSpan.FromSeconds(4);
+            var steps = 0;
+            while (steps < Math.Max(1, maxSteps)
+                && stopAt - DateTime.UtcNow >= probe
+                && job.Status is "running" or "queued" or "starting")
+            {
+                job = await jobs.AdvanceAsync(job.JobId);
+                steps++;
+            }
+            if (steps == 0) return (null, true);
+
+            await RefreshJobOwnedSettingsAsync(settings);
+            return (new
+            {
+                advancedBy = "scheduler",
+                jobKind = "contact_discovery",
+                jobId = job.JobId,
+                status = job.Status,
+                processed = job.Processed,
+                total = job.Total,
+                steps,
+            }, job.Status is "running" or "queued" or "starting");
+        }
+        catch (Exception ex)
+        {
+            _log.LogWarning(ex, "Scheduler could not advance contact discovery job");
+            return (null, false);
+        }
+    }
+
+    /// <summary>
+    /// Job services persist the market cursor / active contact job id on the settings row themselves.
+    /// Copy those fields onto this run's settings object so a later SaveAsync(settings) in the send
+    /// path does not overwrite them with stale values.
+    /// </summary>
+    async Task RefreshJobOwnedSettingsAsync(PartnerOutreachSettingsRow settings)
+    {
+        try
+        {
+            var fresh = await _db.LoadAsync<PartnerOutreachSettingsRow>("default");
+            if (fresh == null) return;
+            settings.LastDiscoveryMarketCursor = fresh.LastDiscoveryMarketCursor;
+            settings.ActiveContactDiscoveryJobId = fresh.ActiveContactDiscoveryJobId;
+        }
+        catch (Exception ex)
+        {
+            _log.LogDebug(ex, "Could not refresh job-owned settings fields");
+        }
+    }
+
     static int CountReadyInventory(List<PartnerProspect> prospects, List<PartnerQueueItem> queue)
     {
         return prospects.Count(p =>
@@ -446,10 +603,15 @@ public sealed partial class PartnerOutreachService
         void Skip(string reason) =>
             skipped[reason] = skipped.TryGetValue(reason, out var n) ? n + 1 : 1;
 
+        // Only owner-approved initials. Drafts stay pending review — never auto-selected.
         var sendable = queue
-            .Where(q => q.FollowUpNumber == 0 && q.Status is "draft" or "approved" or "approved_for_next_send")
+            .Where(q => q.FollowUpNumber == 0 && q.Status is "approved" or "approved_for_next_send")
             .OrderBy(q => q.CreatedAt)
             .ToList();
+
+        // Drafts awaiting owner approval — count as manual-approval skips for diagnostics.
+        var pendingDrafts = queue.Count(q => q.FollowUpNumber == 0 && q.Status == "draft");
+        for (var i = 0; i < pendingDrafts; i++) Skip(WhyNotSent.ManualApprovalRequired);
 
         if (!settings.AutomaticSending || !settings.SendQualifiedAutomatically)
         {
@@ -462,7 +624,7 @@ public sealed partial class PartnerOutreachService
             return remaining;
         }
 
-        foreach (var item in sendable)
+        foreach (var selected in sendable)
         {
             if (DateTime.UtcNow >= deadline) break;
             if (remaining <= 0)
@@ -471,33 +633,48 @@ public sealed partial class PartnerOutreachService
                 continue;
             }
 
-            var gate = await BuildGateAsync(item, settings, scheduled: false);
-            gate.AutomaticQualifiedSend = true;
+            var item = await TryClaimQueueItemForSendAsync(selected);
+            if (item == null)
+            {
+                Skip(WhyNotSent.ManualApprovalRequired);
+                continue;
+            }
+
+            var gate = await BuildGateAsync(item, settings, scheduled: false, allQueue: queue);
+            // Do not force AutomaticQualifiedSend — owner approval is required.
             gate.DryRun = dryRun;
             gate.SesQuotaExhausted = quota != null && quota.Remaining24Hours < 1;
             var code = PartnerOutreachRules.EvaluateSendGate(gate);
             if (code != null)
             {
                 Skip(WhyNotSent.FromGateCode(code, gate));
+                if (item.Status == "sending")
+                    item.Status = "approved";
                 // Permanent blocks stay in Approvals forever unless retired — clear inventory noise.
                 // Never mutate queue during dry-run; never send.
                 if (!dryRun && IsPermanentSendBlock(code))
                     await RetireUnsendableDraftAsync(item, code, actor);
+                else if (!dryRun)
+                    await _db.SaveAsync(item);
                 continue;
             }
 
             if (dryRun)
             {
+                if (item.Status == "sending")
+                {
+                    item.Status = "approved";
+                    await _db.SaveAsync(item);
+                }
                 Skip(WhyNotSent.DryRun);
                 continue;
             }
 
             try
             {
-                if (string.IsNullOrWhiteSpace(item.ApprovalId))
-                    await StampAutomaticApprovalAsync(item, actor);
+                // Never stamp automatic approval for initials — owner ApprovalId required.
                 onAttempted(1);
-                await SendQueueItemAsync(item);
+                await SendQueueItemAsync(item, queue);
                 onAccepted(1);
                 remaining--;
                 settings.SentCount++;

@@ -253,6 +253,9 @@ export interface PartnerProspect {
   pendingReviewEmail?: string;
   pendingReviewSourceUrl?: string;
   pendingReviewConfidence?: string;
+  /** Prospect's own website host — never derived from an email domain. */
+  officialDomain?: string;
+  emailSourceUrl?: string;
   notes?: string;
   whySelected?: string;
   fitScore?: number;

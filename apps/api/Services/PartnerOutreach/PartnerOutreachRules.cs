@@ -153,8 +153,11 @@ public static class PartnerOutreachRules
         }
         else
         {
-            if (!ctx.Approved && !ctx.AutomaticQualifiedSend) return "missing_authorization_record";
-            if (ctx.Approved && ctx.ApprovalFingerprint != ctx.CurrentFingerprint) return "approval_invalidated";
+            // Initials always require an explicit owner approval record.
+            // AutomaticQualifiedSend must never substitute for Approved.
+            if (!ctx.Approved) return "missing_authorization_record";
+            if (ctx.ApprovalFingerprint != ctx.CurrentFingerprint) return "approval_invalidated";
+            if (ctx.ProspectIneligible) return "prospect_ineligible";
         }
 
         if (ctx.OptedOut || ctx.Complained || ctx.HardBounced) return "suppressed";
@@ -211,10 +214,35 @@ public sealed class PartnerSendContext
     public int FollowUpNumber { get; set; }
     public bool ParentWasApproved { get; set; }
     public bool CampaignActive { get; set; } = true;
-    /// <summary>When true, qualified initial outreach may send without a human approval row.</summary>
+    /// <summary>
+    /// Legacy flag: previously allowed initials without a human approval row.
+    /// Kept for callers/metrics; EvaluateSendGate no longer treats it as authorization.
+    /// Steady state: AutomaticSending ON means owner-approved + qualified may auto-dispatch.
+    /// </summary>
     public bool AutomaticQualifiedSend { get; set; }
     public bool DryRun { get; set; }
     public bool SesQuotaExhausted { get; set; }
+    /// <summary>Prospect marked ineligible/held — never re-queue or send.</summary>
+    public bool ProspectIneligible { get; set; }
+}
+
+/// <summary>Owner vs system approval identity helpers for the initial-send gate.</summary>
+public static class PartnerApprovalIdentity
+{
+    static readonly HashSet<string> SystemApprovers = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "automatic", "scheduler", "eventbridge", "system", "dedupe",
+    };
+
+    public static bool IsSystemApprover(string? approver) =>
+        string.IsNullOrWhiteSpace(approver) || SystemApprovers.Contains(approver.Trim());
+
+    public static bool IsSystemApprovalStatus(string? status) =>
+        string.Equals(status?.Trim(), "automatic", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>True when the approval row was created by a human owner/admin — never a system stamp.</summary>
+    public static bool IsOwnerApproval(string? approver, string? status) =>
+        !IsSystemApprover(approver) && !IsSystemApprovalStatus(status);
 }
 
 public sealed class AcquisitionScoreResult
