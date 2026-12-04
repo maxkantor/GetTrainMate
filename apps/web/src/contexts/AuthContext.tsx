@@ -244,8 +244,19 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
       const { username } = await authService.signup(email, password, name);
       return { success: true, username };
     } catch (error: unknown) {
-      const message = error instanceof Error ? error.message : 'Signup failed';
-      return { success: false, error: message };
+      const errName =
+        error && typeof error === 'object' && 'name' in error
+          ? String((error as { name: string }).name)
+          : '';
+      const raw = error instanceof Error ? error.message : 'Signup failed';
+      if (errName === 'InvalidPasswordException' || /Password did not conform with policy/i.test(raw)) {
+        return {
+          success: false,
+          error:
+            'Password must be at least 8 characters and include uppercase, lowercase, a number, and a symbol.',
+        };
+      }
+      return { success: false, error: raw };
     } finally {
       setIsLoading(false);
     }

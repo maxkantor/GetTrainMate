@@ -8,7 +8,11 @@ import {
   Typography,
   Alert,
   CircularProgress,
+  IconButton,
+  InputAdornment,
 } from '@mui/material';
+import Visibility from '@mui/icons-material/Visibility';
+import VisibilityOff from '@mui/icons-material/VisibilityOff';
 import { useI18n } from '@/hooks/useI18n';
 import { useAuthContext } from '@/hooks/useAuthContext';
 import { PageShell } from '@/components/layout/PageShell';
@@ -18,8 +22,15 @@ import {
   captureAcquisitionFromSearch,
   mergeAndPersistAcquisition,
 } from '@/utils/acquisitionAttribution';
+import { setAuthReturn } from '@/utils/authReturn';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+/** Matches Cognito pool us-east-1_MRv5xL2l5: 8+ upper, lower, number, symbol. */
+const PASSWORD_POLICY_HINT =
+  'At least 8 characters, with uppercase, lowercase, a number, and a symbol (!@#$…).';
+const PASSWORD_POLICY_ERROR =
+  'Password must be at least 8 characters and include uppercase, lowercase, a number, and a symbol.';
+const HAS_SYMBOL = /[^A-Za-z0-9]/;
 
 export const SignupPage: React.FC = () => {
   const navigate = useNavigate();
@@ -31,12 +42,17 @@ export const SignupPage: React.FC = () => {
     if (plan === 'pro' || plan === 'elite') {
       localStorage.setItem('selectedPlanKey', plan);
     }
+    const ret = searchParams.get('return')?.trim();
+    if (ret?.startsWith('/')) {
+      setAuthReturn(ret);
+    }
   }, [searchParams]);
   const { signup, resendSignupCode, isLoading, isAuthenticated } = useAuthContext();
 
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [submitResendUsername, setSubmitResendUsername] = useState<string | null>(null);
   const [failedRegistrationStatus, setFailedRegistrationStatus] = useState<string | null>(null);
@@ -121,11 +137,14 @@ export const SignupPage: React.FC = () => {
 
     if (!password) {
       errors.password = t('validation.passwordRequired');
-    } else if (password.length < 8) {
-      errors.password = t('validation.passwordMinLength');
-    } else if (!/[a-z]/.test(password) || !/[A-Z]/.test(password) || !/[0-9]/.test(password)) {
-      errors.password =
-        'Password must include at least one uppercase letter, one lowercase letter, and one number.';
+    } else if (
+      password.length < 8 ||
+      !/[a-z]/.test(password) ||
+      !/[A-Z]/.test(password) ||
+      !/[0-9]/.test(password) ||
+      !HAS_SYMBOL.test(password)
+    ) {
+      errors.password = PASSWORD_POLICY_ERROR;
     }
 
     setValidationErrors(errors);
@@ -255,8 +274,11 @@ export const SignupPage: React.FC = () => {
           <Typography variant="h4" component="h1" gutterBottom sx={{ marginBottom: 1 }}>
             {modeHeadline}
           </Typography>
-          <Typography variant="body2" color="textSecondary" sx={{ marginBottom: 3 }}>
+          <Typography variant="body2" color="textSecondary" sx={{ marginBottom: 1 }}>
             {modeSubhead}
+          </Typography>
+          <Typography variant="body2" color="text.secondary" sx={{ marginBottom: 3 }}>
+            Free to join — takes less than a minute.
           </Typography>
           {mode ? (
             <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 2 }}>
@@ -340,15 +362,42 @@ export const SignupPage: React.FC = () => {
             <TextField
               fullWidth
               label={t('auth.password')}
-              type="password"
+              type={showPassword ? 'text' : 'password'}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               error={!!validationErrors.password}
-              helperText={validationErrors.password || 'At least 8 characters'}
+              helperText={validationErrors.password || PASSWORD_POLICY_HINT}
               disabled={isLoading}
               margin="normal"
               autoComplete="new-password"
+              InputProps={{
+                endAdornment: (
+                  <InputAdornment position="end">
+                    <IconButton
+                      aria-label={showPassword ? 'Hide password' : 'Show password'}
+                      onClick={() => setShowPassword((v) => !v)}
+                      edge="end"
+                      disabled={isLoading}
+                      size="small"
+                    >
+                      {showPassword ? <VisibilityOff /> : <Visibility />}
+                    </IconButton>
+                  </InputAdornment>
+                ),
+              }}
             />
+
+            <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1 }}>
+              By creating an account you agree to our{' '}
+              <Link to="/terms" style={{ color: 'inherit' }}>
+                Terms
+              </Link>{' '}
+              and{' '}
+              <Link to="/privacy" style={{ color: 'inherit' }}>
+                Privacy Policy
+              </Link>
+              .
+            </Typography>
 
             <Button
               fullWidth

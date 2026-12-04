@@ -126,20 +126,47 @@ export const Hero: React.FC = () => {
           </div>
 
           <div className={styles.heroJourneyStrip} aria-label={t('landing.hero_journey_aria')}>
-            <span className={styles.heroJourneyItem}>
+            <Link
+              to="/workout-partner/"
+              className={styles.heroJourneyItem}
+              onClick={() =>
+                trackEvent('homepage_mode_pill_clicked', {
+                  mode: 'TRAIN',
+                  source_page: '/',
+                })
+              }
+            >
               <FitnessCenterOutlinedIcon className={styles.heroJourneyIcon} aria-hidden />
               <span className={styles.heroJourneyLabel}>{t('landing.hero_mode_train_label')}</span>
-            </span>
+            </Link>
             <span className={styles.heroJourneyDivider} aria-hidden />
-            <span className={styles.heroJourneyItem}>
+            <Link
+              to="/meet-people/"
+              className={styles.heroJourneyItem}
+              onClick={() =>
+                trackEvent('homepage_mode_pill_clicked', {
+                  mode: 'VIBE',
+                  source_page: '/',
+                })
+              }
+            >
               <GroupsOutlinedIcon className={styles.heroJourneyIcon} aria-hidden />
               <span className={styles.heroJourneyLabel}>{t('landing.hero_mode_vibe_label')}</span>
-            </span>
+            </Link>
             <span className={styles.heroJourneyDivider} aria-hidden />
-            <span className={styles.heroJourneyItem}>
+            <Link
+              to="/active-dating/"
+              className={styles.heroJourneyItem}
+              onClick={() =>
+                trackEvent('homepage_mode_pill_clicked', {
+                  mode: 'DATE',
+                  source_page: '/',
+                })
+              }
+            >
               <FavoriteBorderOutlinedIcon className={styles.heroJourneyIcon} aria-hidden />
               <span className={styles.heroJourneyLabel}>{t('landing.hero_mode_date_label')}</span>
-            </span>
+            </Link>
           </div>
         </div>
       </Container>

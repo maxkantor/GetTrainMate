@@ -1,0 +1,23 @@
+﻿2026-12-03T15:31:47.0765155-05:00 Post-fix Cognito compliant signup
+user=e5146ff9-76f0-4a15-9cf0-8d5ae16af44e
+email=signup-pass-retest-20261203153144@mailinator.com
+signUpOut:
+{
+    "UserConfirmed": false,
+    "CodeDeliveryDetails": {
+        "Destination": "s***@m***",
+        "DeliveryMedium": "EMAIL",
+        "AttributeName": "email"
+    },
+    "UserSub": "4438e4b8-40c1-70ae-ffa8-8ceee177bcd5",
+    "Session": "AYABeIOubqwpxppVI9eRJqNmYgcAHQABAAdTZXJ2aWNlABBDb2duaXRvVXNlclBvb2xzAAEAB2F3cy1rbXMAS2Fybjphd3M6a21zOnVzLWVhc3QtMTo3NDU2MjM0Njc1NTU6a2V5L2IxNTVhZmNhLWJmMjktNGVlZC1hZmQ4LWE5ZTA5MzY1M2RiZQC4AQIBAHgnFuRNRXNkpdS82RaDIJ87clYWGh03ZxVHIWF9KwyFfwGOrv3sGUzzuYCnn6czRCNbAAAAfjB8BgkqhkiG9w0BBwagbzBtAgEAMGgGCSqGSIb3DQEHATAeBglghkgBZQMEAS4wEQQMYQIJ6c5jaaxrV1CtAgEQgDsBA44u4ndDywNkPvj8rGnbZG-jCDc3w6joC4qa7u6ZXUz0iG6jYCoawlX6_lh74_m7ace3tZZc0sAIEAIAAAAADAAAEAAAAAAAAAAAAAAAAABeSnvpNhUMkuenMQw5hC24_____wAAAAEAAAAAAAAAAAAAAAEAAAF0Nr0kQsJS28SSE0_e7_h_gKocRACvs9ogBIueBg4GM9slg4WIqH6POWgp_CPKbiCEz57JCmpjhpCjZy8cJb_LjSjCruzAYbOcVLCWK59mU5D9UZruXfqAvuPhJG_3Z5eQJSKqsNWDvXXlymJCu-kbCWtzq9zzJD1DcAtKaOYM4VnGWXOLWQ-ZI49zsZaXWrqIFMVumqJOTITlhUiMYZdc2yBPZInEImqfCraxG7sZ81CMvTuWAJP16fiFl4A8aAvWfILfmnHiIdGGsnfo6JajRKLWomLxmT_Dg3IYHGD26dNKiTiaxO9G2Sldwii_UAgNK94aKUpUOf0_u484aMQO3tP0x0dy4wLsy22ovu04AU0-EKHN93wa7xWQxvXhiNMpoXsxFT1YipHGVk8w3TbFo7Pfbe9ODdAk2pBCW-s4C4A3ufxgJzKvtwsBnDJMuKrcQvKeQV0eUQhkPsfnogp_Z2BuC6M6dL2Scs9e8gCE41dy1ojFF-F_5NWSz9-BmTKoNubjHQ"
+}
+
+adminGetUser:
+{
+    "Username": "e5146ff9-76f0-4a15-9cf0-8d5ae16af44e",
+    "UserStatus": "UNCONFIRMED",
+    "Enabled": true,
+    "Email": "signup-pass-retest-20261203153144@mailinator.com"
+}
+

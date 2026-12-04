@@ -23,6 +23,7 @@ import {
   setNewUserDashboardGreeting,
 } from '@/utils/pendingSignupStorage';
 import { reportPartnerAttribution } from '@/utils/acquisitionAttribution';
+import { clearAuthReturn, getAuthReturn } from '@/utils/authReturn';
 
 export const VerifyEmailPage: React.FC = () => {
   const navigate = useNavigate();
@@ -144,7 +145,9 @@ export const VerifyEmailPage: React.FC = () => {
       trackEvent('signup_completed', { method: 'email', source_page: '/verify-email' });
       void reportPartnerAttribution('signup');
 
-      navigate('/app', { replace: true });
+      const dest = getAuthReturn('/app');
+      clearAuthReturn();
+      navigate(dest, { replace: true });
     } catch (err) {
       trackEvent('signup_failed', {
         source_page: '/verify-email',

@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { analytics, trackBeginCheckout, trackEvent } from '@/utils/analytics';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { Container } from '@/components/layout/Container';
 import { PageShell } from '@/components/layout/PageShell';
 import { authService } from '@/services/authService';
@@ -13,6 +13,7 @@ import { CreditPack, FALLBACK_CREDIT_PACKS, CreditPackKey } from '@/data/creditP
 import { CANONICAL_PACK_KEYS, normalizeCreditPackKey } from '@/config/pricingPlans';
 import { useCreditsUsageModal } from '@/contexts/CreditsUsageModalContext';
 import { attributionForCheckout } from '@/utils/acquisitionAttribution';
+import { setAuthReturn } from '@/utils/authReturn';
 import styles from '@/pages/Pricing.module.css';
 
 const MAX_BULLETS = 5;
@@ -101,7 +102,8 @@ export const PricingPage: React.FC = () => {
       try {
         const token = await authService.getJWT();
         if (!token) {
-          window.location.href = '/signup';
+          setAuthReturn('/pricing');
+          window.location.href = '/signup?return=/pricing&src=pricing-credits';
           return;
         }
         const itemName = getPricingPackTitle(locale, pack.key);
@@ -130,7 +132,8 @@ export const PricingPage: React.FC = () => {
   const handlePaidCta = useCallback(
     (pack: CreditPack) => {
       if (!isAuthenticated || !user) {
-        window.location.href = '/signup';
+        setAuthReturn('/pricing');
+        window.location.href = '/signup?return=/pricing&src=pricing-credits';
         return;
       }
       startCheckout(pack);
@@ -225,7 +228,19 @@ export const PricingPage: React.FC = () => {
                       </ul>
                       <div className={styles.cardCtaSlot}>
                         {isFree ? (
-                          <p className={styles.starterIncluded}>{t('pricing.starter_included')}</p>
+                          isAuthenticated ? (
+                            <p className={styles.starterIncluded}>{t('pricing.starter_included')}</p>
+                          ) : (
+                            <Link
+                              to="/signup?src=pricing-starter"
+                              className={styles.btnPaid}
+                              onClick={() =>
+                                trackEvent('pricing_starter_cta_clicked', { source_page: '/pricing' })
+                              }
+                            >
+                              {t('pricing.cta_free')}
+                            </Link>
+                          )
                         ) : (
                           <button
                             type="button"
