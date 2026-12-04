@@ -81,7 +81,7 @@ export async function sendRawSesEmail({
   fromEmail,
   to,
   bcc,
-  replyTo = 'partners@gettrainmate.com',
+  replyTo = 'admin@gettrainmate.com',
   subject,
   text,
   html

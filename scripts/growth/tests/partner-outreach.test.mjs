@@ -53,7 +53,7 @@ describe('partner email UTF-8 / MIME', () => {
 
     const raw = (await buildPartnerMime({
       to: 'partners@example.test',
-      replyTo: 'partners@gettrainmate.com',
+      replyTo: 'admin@gettrainmate.com',
       subject: copy.subject,
       text: copy.text,
       html: copy.html
@@ -62,7 +62,7 @@ describe('partner email UTF-8 / MIME', () => {
     assert.match(raw, /Content-Type:\s*text\/plain;\s*charset=UTF-8/i);
     assert.match(raw, /Content-Type:\s*text\/html;\s*charset=UTF-8/i);
     assert.match(raw, /Content-Transfer-Encoding:\s*quoted-printable/i);
-    assert.match(raw, /^Reply-To:.*partners@gettrainmate.com/mi);
+    assert.match(raw, /^Reply-To:.*admin@gettrainmate.com/mi);
     assert.match(raw, /^From: GetTrainMate </mi);
     assert.match(raw, /\r\n/);
     assertNoMojibake(raw, 'raw');
@@ -281,20 +281,21 @@ describe('admin growth email reply-to', () => {
   it('does not use Gmail on the Admin notify path', () => {
     const notify = fs.readFileSync(path.join(ROOT, 'scripts/growth/notify-admin-email.mjs'), 'utf8');
     const raw = fs.readFileSync(path.join(ROOT, 'scripts/growth/ses-send-raw.mjs'), 'utf8');
-    assert.match(notify, /partners@gettrainmate\.com/);
+    assert.match(notify, /admin@gettrainmate\.com/);
     assert.doesNotMatch(notify, /gettrainmate@gmail\.com/);
-    assert.match(raw, /partners@gettrainmate\.com/);
+    assert.match(raw, /admin@gettrainmate\.com/);
     assert.doesNotMatch(raw, /gettrainmate@gmail\.com/);
     assert.match(raw, /buildAdminMime/);
     assert.match(raw, /--source/);
     assert.doesNotMatch(raw, /'--from'/);
   });
 
-  it('rewrites noreply From but keeps a verified Gmail SES identity', () => {
-    assert.equal(resolveAdminFromEmail('noreply@gettrainmate.com'), 'partners@gettrainmate.com');
+  it('rewrites noreply/partners From to admin@', () => {
+    assert.equal(resolveAdminFromEmail('noreply@gettrainmate.com'), 'admin@gettrainmate.com');
+    assert.equal(resolveAdminFromEmail('partners@gettrainmate.com'), 'admin@gettrainmate.com');
     assert.equal(resolveAdminFromEmail('hello@gettrainmate.com'), 'hello@gettrainmate.com');
     assert.equal(resolveAdminFromEmail('owner@gmail.com'), 'owner@gmail.com');
-    assert.equal(resolveAdminFromEmail(''), 'partners@gettrainmate.com');
+    assert.equal(resolveAdminFromEmail(''), 'admin@gettrainmate.com');
   });
 
   it('allows a Gmail Admin To and From while forbidding noreply', async () => {
@@ -302,7 +303,7 @@ describe('admin growth email reply-to', () => {
       await buildAdminMime({
         fromEmail: 'owner@gmail.com',
         to: 'gettrainmate@gmail.com',
-        replyTo: 'partners@gettrainmate.com',
+        replyTo: 'admin@gettrainmate.com',
         subject: 'GetTrainMate Growth',
         text: 'Required owner approval: YES',
         html: '<p>Required owner approval: YES</p>'
@@ -310,13 +311,13 @@ describe('admin growth email reply-to', () => {
     ).toString('utf8');
     assert.match(raw, /From: GetTrainMate Growth <owner@gmail.com>/);
     assert.match(raw, /To: gettrainmate@gmail.com/);
-    assert.match(raw, /Reply-To: partners@gettrainmate.com/);
+    assert.match(raw, /Reply-To: admin@gettrainmate.com/);
     await assert.rejects(
       () =>
         buildAdminMime({
           fromEmail: 'noreply@gettrainmate.com',
           to: 'gettrainmate@gmail.com',
-          replyTo: 'partners@gettrainmate.com',
+          replyTo: 'admin@gettrainmate.com',
           subject: 'x',
           text: 'x',
           html: '<p>x</p>'

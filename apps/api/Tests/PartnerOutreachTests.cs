@@ -634,10 +634,10 @@ public class PartnerOutreachTests
         Assert.Contains("Content-Type: text/plain; charset=UTF-8", s);
         Assert.Contains("Content-Type: text/html; charset=UTF-8", s);
         Assert.Contains("Content-Transfer-Encoding: quoted-printable", s);
-        Assert.Contains("Reply-To: partners@gettrainmate.com", s);
+        Assert.Contains("Reply-To: admin@gettrainmate.com", s);
         Assert.Contains("List-Unsubscribe:", s);
         Assert.Contains("List-Unsubscribe-Post:", s);
-        Assert.Contains("From: GetTrainMate <partners@gettrainmate.com>", s);
+        Assert.Contains("From: GetTrainMate <admin@gettrainmate.com>", s);
         Assert.DoesNotContain("â€™", s);
         Assert.DoesNotContain("gmail.com", s);
         Assert.DoesNotContain("noreply@", s);
@@ -1168,9 +1168,9 @@ public class PartnerOutreachTests
     {
         var raw = PartnerEmailMime.BuildRaw(
             "Max from GetTrainMate",
-            "partners@gettrainmate.com",
+            "admin@gettrainmate.com",
             "test@example.com",
-            "partners@gettrainmate.com",
+            "admin@gettrainmate.com",
             "Help Example find local training partners",
             "body",
             "<p>body</p>",

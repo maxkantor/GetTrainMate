@@ -16,7 +16,7 @@ export async function buildAdminMime({
   fromName = 'GetTrainMate Growth',
   fromEmail,
   to,
-  replyTo = 'partners@gettrainmate.com',
+  replyTo = 'admin@gettrainmate.com',
   bcc,
   subject,
   text,

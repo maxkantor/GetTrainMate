@@ -10,7 +10,7 @@ public static class PartnerOutreachRules
     public const int MaxDailyLimit = 500;
     public const int MinContactGapDays = 14;
     public const int DefaultMinAcquisitionScore = 40;
-    public const string PartnerFromEmail = "partners@gettrainmate.com";
+    public const string PartnerFromEmail = "admin@gettrainmate.com";
     public const string PartnerFromName = "GetTrainMate";
     public const string TemplateVersion = "partner-v5-2026-09-21";
 

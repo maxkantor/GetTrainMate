@@ -66,7 +66,10 @@ export function parseAdminEmails(raw) {
 
 export function resolveAdminFromEmail(from) {
   const v = String(from || '').trim();
-  if (!v || /noreply@/i.test(v)) return 'partners@gettrainmate.com';
+  // One generic sender: admin@. Fall back when unset or legacy noreply/partners.
+  if (!v || /noreply@/i.test(v) || /^partners@gettrainmate\.com$/i.test(v)) {
+    return 'admin@gettrainmate.com';
+  }
   return v;
 }
 
@@ -89,7 +92,7 @@ export async function sendAdminGrowthEmail({ subject, body, htmlBody }) {
       fromName: 'GetTrainMate Growth',
       fromEmail: from,
       to: recipient,
-      replyTo: 'partners@gettrainmate.com',
+      replyTo: 'admin@gettrainmate.com',
       subject,
       text: body,
       html: htmlBody

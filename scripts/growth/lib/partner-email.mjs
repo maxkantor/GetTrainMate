@@ -10,8 +10,8 @@ export { decodeQuotedPrintable };
 
 export const TEMPLATE_VERSION = 'partner-v5-2026-09-21';
 export const DEFAULT_FROM_NAME = 'GetTrainMate';
-export const DEFAULT_FROM_EMAIL = 'partners@gettrainmate.com';
-export const DEFAULT_REPLY_TO = 'partners@gettrainmate.com';
+export const DEFAULT_FROM_EMAIL = 'admin@gettrainmate.com';
+export const DEFAULT_REPLY_TO = 'admin@gettrainmate.com';
 export const MOJIBAKE_MARKERS = ['Â', 'â€™', 'â€œ', 'â€', 'â†’'];
 
 export const ACTIVITY_BY_TYPE = {
