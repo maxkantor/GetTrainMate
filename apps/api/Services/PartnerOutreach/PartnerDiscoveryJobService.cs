@@ -10,6 +10,12 @@ public interface IPartnerDiscoveryJobService
     Task<PartnerDiscoveryJob> StartJobAsync(DiscoveryJobRequest request, string actor);
     Task<PartnerDiscoveryJob> AdvanceJobAsync(string jobId);
     Task<PartnerDiscoveryJob?> GetJobAsync(string jobId);
+
+    /// <summary>
+    /// Oldest unfinished market job that nobody is currently advancing (UpdatedAt idle for at least
+    /// <paramref name="minIdle"/>), so the scheduler never double-runs a chunk the admin UI is polling.
+    /// </summary>
+    Task<PartnerDiscoveryJob?> FindAdvanceableJobAsync(TimeSpan minIdle);
 }
 
 public sealed class DiscoveryJobRequest
@@ -29,6 +35,12 @@ public sealed class DiscoveryJobCheckpoint
     public bool Finished { get; set; }
 }
 
+/// <summary>
+/// Chunked market discovery jobs: one <see cref="AdvanceJobAsync"/> call runs one ChunkBudget (26s) chunk.
+/// Jobs do NOT depend solely on admin UI polling (GET discovery/jobs/{id}): the EventBridge automatic
+/// run (PartnerOutreachService.RunAutomaticAcquisitionAsync) also advances unfinished jobs with its
+/// leftover wall-clock after sends, so a job keeps progressing with the admin page closed.
+/// </summary>
 public sealed class PartnerDiscoveryJobService : IPartnerDiscoveryJobService
 {
     // Overpass + site scrapes regularly exceed 15s; keep under API Gateway (~29s).
@@ -84,6 +96,33 @@ public sealed class PartnerDiscoveryJobService : IPartnerDiscoveryJobService
 
     public async Task<PartnerDiscoveryJob?> GetJobAsync(string jobId) =>
         await _db.LoadAsync<PartnerDiscoveryJob>(jobId);
+
+    /// <summary>Market jobs older than this are abandoned, not resumed by the scheduler.</summary>
+    static readonly TimeSpan MaxSchedulerJobAge = TimeSpan.FromHours(48);
+
+    /// <summary>Chunk wall-clock budget (26s) — callers need at least this much time left to advance a job.</summary>
+    public static TimeSpan ChunkWallClock => ChunkBudget;
+
+    public async Task<PartnerDiscoveryJob?> FindAdvanceableJobAsync(TimeSpan minIdle)
+    {
+        try
+        {
+            var now = DateTime.UtcNow;
+            var all = await _db.ScanAsync<PartnerDiscoveryJob>(new List<ScanCondition>()).GetRemainingAsync();
+            return all
+                .Where(j => string.IsNullOrWhiteSpace(j.JobKind) || j.JobKind == "market")
+                .Where(j => j.Status is "starting" or "discovering" or "running")
+                .Where(j => now - j.CreatedAt <= MaxSchedulerJobAge)
+                .Where(j => now - j.UpdatedAt >= minIdle)
+                .OrderBy(j => j.CreatedAt)
+                .FirstOrDefault();
+        }
+        catch (Exception ex)
+        {
+            _log.LogDebug(ex, "Advanceable discovery job lookup failed");
+            return null;
+        }
+    }
 
     public async Task<PartnerDiscoveryJob> AdvanceJobAsync(string jobId)
     {

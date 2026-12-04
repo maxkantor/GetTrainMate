@@ -8,7 +8,7 @@ public interface IPartnerOutreachService
 {
     Task<PartnerProspect> CreateProspectAsync(PartnerProspect prospect, string actor);
     Task<List<PartnerProspect>> ListProspectsAsync(string? status);
-    Task<PartnerProspect> UpdateProspectAsync(string id, PartnerProspect patch);
+    Task<PartnerProspect> UpdateProspectAsync(string id, PartnerProspect patch, string? actor = null);
     Task<PartnerQueueItem> CreateDraftAndQueuePreviewAsync(string prospectId, string campaignId);
     Task<PartnerApproval> ApproveAsync(string queueId, string approver, bool confirm);
     Task<PartnerQueueItem?> GetQueueAsync(string queueId);
@@ -171,6 +171,9 @@ public sealed partial class PartnerOutreachService : IPartnerOutreachService
                 throw new InvalidOperationException("Email source must be public_listing, owner_supplied, or prior_engagement.");
             if (prospect.EmailSource == "public_listing" && string.IsNullOrWhiteSpace(prospect.SourceUrl))
                 throw new InvalidOperationException("Source URL is required when the email comes from a public listing.");
+            var suppress = await _db.LoadAsync<PartnerSuppression>(email);
+            if (suppress != null && !string.IsNullOrWhiteSpace(suppress.Reason))
+                throw new InvalidOperationException($"Email is suppressed ({suppress.Reason}) and cannot be used for a new prospect.");
             prospect.Email = email;
             prospect.Status = string.IsNullOrWhiteSpace(prospect.Status) || prospect.Status == "discovered"
                 ? "prospect"
@@ -178,10 +181,8 @@ public sealed partial class PartnerOutreachService : IPartnerOutreachService
             if (string.IsNullOrWhiteSpace(prospect.EmailVerifiedOn))
                 prospect.EmailVerifiedOn = DateTime.UtcNow.ToString("yyyy-MM-dd");
             prospect.EmailVerificationStatus ??= "verified_public";
-            try { prospect.OfficialDomain = new Uri("mailto:" + email).ToString().Contains('@') ? email.Split('@')[1] : prospect.OfficialDomain; }
-            catch { /* keep provided domain */ }
-            if (string.IsNullOrWhiteSpace(prospect.OfficialDomain) && email.Contains('@'))
-                prospect.OfficialDomain = email.Split('@')[1];
+            // OfficialDomain is the prospect's website host, never the email's domain.
+            prospect.OfficialDomain = ContactDiscoveryRules.ResolveOfficialDomain(prospect.Website, prospect.OfficialDomain);
         }
         var existingProspects = await ListProspectsAsync(null);
         var duplicate = existingProspects.FirstOrDefault(p => PartnerOutreachDedupe.MatchesProspect(p, prospect));
@@ -243,9 +244,107 @@ public sealed partial class PartnerOutreachService : IPartnerOutreachService
         return all.OrderByDescending(p => p.CreatedAt).ToList();
     }
 
-    public async Task<PartnerProspect> UpdateProspectAsync(string id, PartnerProspect patch)
+    static readonly string[] PatchableEmailVerificationStatuses =
+    {
+        "verified_public", "manual_unverified", "pending", "pending_review", "invalid", "no_verified_public_email",
+    };
+
+    static string? NormalizeUrlField(string? raw, string fieldName)
+    {
+        var value = (raw ?? "").Trim();
+        if (value.Length == 0) return null;
+        var candidate = value.Contains("://", StringComparison.Ordinal) ? value : "https://" + value;
+        if (!Uri.TryCreate(candidate, UriKind.Absolute, out var uri)
+            || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps)
+            || string.IsNullOrWhiteSpace(uri.Host))
+            throw new InvalidOperationException($"{fieldName} is not a valid http(s) URL: {value}");
+        return candidate;
+    }
+
+    public async Task<PartnerProspect> UpdateProspectAsync(string id, PartnerProspect patch, string? actor = null)
     {
         var existing = await _db.LoadAsync<PartnerProspect>(id) ?? throw new KeyNotFoundException("Prospect not found");
+        var now = DateTime.UtcNow;
+        actor = string.IsNullOrWhiteSpace(actor) ? "admin" : actor;
+
+        // --- Identity / source fields (blank = unchanged, same as every other field here) ---
+        if (!string.IsNullOrWhiteSpace(patch.Website))
+        {
+            existing.Website = NormalizeUrlField(patch.Website, "Website");
+        }
+        if (!string.IsNullOrWhiteSpace(patch.SourceUrl))
+            existing.SourceUrl = NormalizeUrlField(patch.SourceUrl, "SourceUrl");
+        var emailSourceUrlPatched = !string.IsNullOrWhiteSpace(patch.EmailSourceUrl);
+        if (emailSourceUrlPatched)
+            existing.EmailSourceUrl = NormalizeUrlField(patch.EmailSourceUrl, "EmailSourceUrl");
+        if (!string.IsNullOrWhiteSpace(patch.Website) || !string.IsNullOrWhiteSpace(patch.OfficialDomain))
+        {
+            // OfficialDomain is the prospect's own website host. The website wins when present;
+            // an email domain is never accepted implicitly (only an explicit OfficialDomain with no website).
+            var officialPatch = ContactDiscoveryRules.NormalizeHost(patch.OfficialDomain);
+            if (!string.IsNullOrWhiteSpace(patch.OfficialDomain) && officialPatch is null)
+                throw new InvalidOperationException($"OfficialDomain is not a valid host: {patch.OfficialDomain}");
+            existing.OfficialDomain = ContactDiscoveryRules.ResolveOfficialDomain(
+                existing.Website, officialPatch ?? existing.OfficialDomain);
+        }
+
+        // --- Email correction: re-check association with the prospect's own site ---
+        var newEmail = ManualContactRules.NormalizeEmail(patch.Email);
+        var emailChanged = newEmail is not null
+            && !string.Equals(newEmail, (existing.Email ?? "").Trim(), StringComparison.OrdinalIgnoreCase);
+        var parkedForReview = false;
+        if (newEmail is not null && !ManualContactRules.IsValidEmailSyntax(newEmail))
+            throw new InvalidOperationException($"'{patch.Email!.Trim()}' is not a valid email address.");
+        if (emailChanged)
+        {
+            var dup = (await ListProspectsAsync(null)).FirstOrDefault(x =>
+                !string.Equals(x.ProspectId, id, StringComparison.Ordinal)
+                && !string.IsNullOrWhiteSpace(x.Email)
+                && string.Equals(x.Email.Trim(), newEmail, StringComparison.OrdinalIgnoreCase));
+            if (dup != null)
+                throw new InvalidOperationException(
+                    $"Email {newEmail} already belongs to prospect {dup.OrganizationName} ({dup.ProspectId}).");
+
+            // A source URL supplied with the correction is an admin-attested mailto on that page.
+            var sourceUrlForCheck = emailSourceUrlPatched ? existing.EmailSourceUrl : (existing.EmailSourceUrl ?? existing.SourceUrl);
+            var association = ContactDiscoveryRules.AssessEmailAssociation(
+                newEmail, existing.Website, existing.OfficialDomain, sourceUrlForCheck,
+                emailSourceUrlPatched ? "admin_mailto" : null);
+            if (association.Matches)
+            {
+                ManualContactRules.ApplyManualContact(
+                    existing, newEmail!, null, null, null,
+                    emailSourceUrlPatched ? existing.EmailSourceUrl : null, null, actor, now);
+                existing.EmailNormalized = newEmail;
+            }
+            else
+            {
+                // Conflicting evidence: park for admin Accept/Reject — never attached, never sendable.
+                var conflict = association.Conflict ?? association.Method;
+                existing.PendingReviewEmail = newEmail;
+                existing.PendingReviewSourceUrl = existing.EmailSourceUrl ?? existing.SourceUrl;
+                existing.PendingReviewConfidence = ContactDiscoveryRules.ConfidenceMedium;
+                existing.ContactDiscoveryStatus = ContactDiscoveryRules.DiscoveryReviewRequired;
+                existing.EmailVerificationStatus = "pending_review";
+                existing.EmailValidationStatus = "REVIEW_REQUIRED";
+                existing.LastContactResearchAt = now;
+                existing.LastContactResearchSummary =
+                    $"{now:yyyy-MM-dd} Admin-entered email {newEmail} not attached. Conflicting evidence: {conflict}";
+                PartnerCrmLifecycle.AppendTimelineEvent(existing, "contact_review_required",
+                    $"Admin email correction needs review: {newEmail}", now,
+                    new { pendingReviewEmail = newEmail, conflict, actor, website = existing.Website });
+                parkedForReview = true;
+            }
+        }
+        if (!string.IsNullOrWhiteSpace(patch.EmailVerificationStatus) && !parkedForReview)
+        {
+            var status = patch.EmailVerificationStatus.Trim().ToLowerInvariant();
+            if (!PatchableEmailVerificationStatuses.Contains(status))
+                throw new InvalidOperationException(
+                    $"EmailVerificationStatus must be one of: {string.Join(", ", PatchableEmailVerificationStatuses)}.");
+            existing.EmailVerificationStatus = status;
+        }
+
         if (!string.IsNullOrWhiteSpace(patch.OrganizationName)) existing.OrganizationName = patch.OrganizationName;
         if (!string.IsNullOrWhiteSpace(patch.Notes)) existing.Notes = patch.Notes;
         if (!string.IsNullOrWhiteSpace(patch.Status)) existing.Status = patch.Status;
@@ -262,6 +361,29 @@ public sealed partial class PartnerOutreachService : IPartnerOutreachService
         PartnerCrmLifecycle.ApplyLegacyNormalization(existing);
         PartnerCrmLifecycle.NormalizeAcquisitionDimensions(existing);
         await _db.SaveAsync(existing);
+
+        // A corrected, attached email must also fix any unsent initial draft addressed to the old one.
+        if (emailChanged && !parkedForReview)
+        {
+            try
+            {
+                foreach (var q in (await ListQueueAsync(null)).Where(q =>
+                             string.Equals(q.ProspectId, id, StringComparison.Ordinal)
+                             && q.FollowUpNumber == 0
+                             && q.Status is "draft" or "approved" or "queued"
+                             && q.SentAt == null
+                             && string.IsNullOrWhiteSpace(q.SesMessageId)))
+                {
+                    if (string.Equals(q.Recipient, newEmail, StringComparison.OrdinalIgnoreCase)) continue;
+                    q.Recipient = newEmail!;
+                    await _db.SaveAsync(q);
+                }
+            }
+            catch (Exception ex)
+            {
+                _log.LogDebug(ex, "Queue recipient sync after email correction skipped for {Id}", id);
+            }
+        }
         return existing;
     }
 
@@ -636,7 +758,8 @@ public sealed partial class PartnerOutreachService : IPartnerOutreachService
     }
 
     static bool IsPermanentSendBlock(string? code) =>
-        code is "duplicate_recipient" or "duplicate_organization" or "recent_contact" or "suppressed";
+        code is "duplicate_recipient" or "duplicate_organization" or "recent_contact" or "suppressed"
+            or "prospect_ineligible";
 
     /// <summary>
     /// Remove permanently blocked FO0 drafts from Ready — Auto so Approvals SEND is not stuck on duplicates.
@@ -862,11 +985,10 @@ public sealed partial class PartnerOutreachService : IPartnerOutreachService
             return new { sent = 0, error = "outside_dispatch_window" };
 
         var allQueue = await ListQueueAsync(null);
-        var autoDrafts = settings.AutomaticSending && settings.SendQualifiedAutomatically && !settings.DryRun;
+        // Initials: only owner-approved rows. Discovery drafts are never auto-selected.
         var due = allQueue
             .Where(x =>
-                x.Status is "approved" or "approved_for_next_send"
-                || (autoDrafts && x.Status == "draft" && x.FollowUpNumber == 0)
+                (x.FollowUpNumber == 0 && x.Status is "approved" or "approved_for_next_send")
                 || (settings.FollowUpsEnabled
                     && x.Status == "scheduled"
                     && x.FollowUpNumber > 0
@@ -886,18 +1008,28 @@ public sealed partial class PartnerOutreachService : IPartnerOutreachService
         var sentToday = allQueue.Count(x =>
             x.SentAt != null && PartnerOutreachRules.ToEasternDate(x.SentAt.Value) == todayEt);
 
-        foreach (var item in due)
+        foreach (var selected in due)
         {
             if (sentToday + sent >= limit)
                 break;
-            var emailKey = item.Recipient.Trim().ToLowerInvariant();
-            var isFollowUp = item.FollowUpNumber > 0 && item.AllowAutomatedFollowUp;
-            if (!isFollowUp && (usedEmails.Contains(emailKey) || usedOrgs.Contains(item.OrganizationName.Trim())))
+            var emailKey = selected.Recipient.Trim().ToLowerInvariant();
+            var isFollowUp = selected.FollowUpNumber > 0 && selected.AllowAutomatedFollowUp;
+            if (!isFollowUp && (usedEmails.Contains(emailKey) || usedOrgs.Contains(selected.OrganizationName.Trim())))
             {
-                errors.Add($"{item.QueueId}:duplicate_in_batch");
+                errors.Add($"{selected.QueueId}:duplicate_in_batch");
                 continue;
             }
-            var gate = await BuildGateAsync(item, settings, scheduledCursorAutomation);
+
+            // Re-load + claim immediately before send so mid-run rejection/approval
+            // changes and concurrent dispatch cannot bypass a pending decision.
+            var item = await TryClaimQueueItemForSendAsync(selected);
+            if (item == null)
+            {
+                errors.Add($"{selected.QueueId}:claim_failed");
+                continue;
+            }
+
+            var gate = await BuildGateAsync(item, settings, scheduledCursorAutomation, allQueue);
             var code = PartnerOutreachRules.EvaluateSendGate(gate);
             if (code != null)
             {
@@ -910,13 +1042,21 @@ public sealed partial class PartnerOutreachService : IPartnerOutreachService
                     item.Status = "opted_out";
                     skippedUnsub++;
                 }
-                await _db.SaveAsync(item);
+                else if (item.Status == "sending")
+                {
+                    // Release claim back to approved so a transient gate miss can retry.
+                    item.Status = item.FollowUpNumber > 0 ? "scheduled" : "approved";
+                }
+                if (IsPermanentSendBlock(code) || code == "prospect_ineligible")
+                    await RetireUnsendableDraftAsync(item, code, "dispatch");
+                else
+                    await _db.SaveAsync(item);
                 errors.Add($"{item.QueueId}:{code}");
                 continue;
             }
             try
             {
-                await SendQueueItemAsync(item);
+                await SendQueueItemAsync(item, allQueue);
                 // Clear any stale skip reason recorded by an earlier blocked run.
                 if (item.LastError != null)
                 {
@@ -939,6 +1079,49 @@ public sealed partial class PartnerOutreachService : IPartnerOutreachService
             }
         }
         return new { sent, skippedUnsub, errors };
+    }
+
+    /// <summary>
+    /// Atomically claim a queue row for send (status → sending). Returns null if
+    /// the row is no longer sendable (rejected, draft, already sent, or claimed).
+    /// </summary>
+    async Task<PartnerQueueItem?> TryClaimQueueItemForSendAsync(PartnerQueueItem item)
+    {
+        var fresh = await _db.LoadAsync<PartnerQueueItem>(item.QueueId);
+        if (fresh == null) return null;
+        if (IsAlreadySentQueueItem(fresh)) return null;
+        if (fresh.Status is "rejected" or "suppressed" or "opted_out" or "bounced" or "failed" or "ineligible")
+            return null;
+        if (fresh.FollowUpNumber == 0)
+        {
+            if (fresh.Status is not ("approved" or "approved_for_next_send" or "sending"))
+                return null;
+            if (string.IsNullOrWhiteSpace(fresh.ApprovalId))
+                return null;
+            if (!await HasOwnerApprovalAsync(fresh))
+                return null;
+        }
+        else if (fresh.Status is not ("scheduled" or "approved" or "approved_for_next_send" or "sending"))
+        {
+            return null;
+        }
+
+        if (fresh.Status != "sending")
+        {
+            fresh.Status = "sending";
+            await _db.SaveAsync(fresh);
+        }
+        return fresh;
+    }
+
+    async Task<bool> HasOwnerApprovalAsync(PartnerQueueItem item)
+    {
+        if (string.IsNullOrWhiteSpace(item.ApprovalId)) return false;
+        // Prefer the approval row; fall back to ApprovedBy when the row is missing.
+        var approval = await _db.LoadAsync<PartnerApproval>(item.ApprovalId);
+        if (approval != null)
+            return PartnerApprovalIdentity.IsOwnerApproval(approval.Approver, approval.Status);
+        return PartnerApprovalIdentity.IsOwnerApproval(item.ApprovedBy, status: null);
     }
 
     public async Task<PartnerQueueItem?> GetQueueAsync(string queueId) =>
@@ -993,16 +1176,29 @@ public sealed partial class PartnerOutreachService : IPartnerOutreachService
         // (Suppression is still enforced downstream: EvaluateSendGate blocks a
         // genuinely bounced / opted-out / complained recipient with "suppressed"
         // regardless of parent approval.)
-        var parentApproved = !string.IsNullOrWhiteSpace(item.ParentApprovalId)
-            || !string.IsNullOrWhiteSpace(item.ApprovalId);
-        if (isFollowUp && !parentApproved && !string.IsNullOrWhiteSpace(item.ParentQueueId))
+        // Follow-ups: parent/own ApprovalId is authorization (copied at send time).
+        // Initials: only a non-system owner approval satisfies Approved.
+        var parentApproved = false;
+        if (isFollowUp)
         {
-            var parent = all.FirstOrDefault(x => x.QueueId == item.ParentQueueId)
-                ?? await _db.LoadAsync<PartnerQueueItem>(item.ParentQueueId);
-            parentApproved = parent != null
-                && !string.IsNullOrWhiteSpace(parent.ApprovalId)
-                && parent.Status is "sent" or "delivered" or "replied" or "approved" or "approved_for_next_send";
+            parentApproved = !string.IsNullOrWhiteSpace(item.ParentApprovalId)
+                || !string.IsNullOrWhiteSpace(item.ApprovalId);
+            if (!parentApproved && !string.IsNullOrWhiteSpace(item.ParentQueueId))
+            {
+                var parent = all.FirstOrDefault(x => x.QueueId == item.ParentQueueId)
+                    ?? await _db.LoadAsync<PartnerQueueItem>(item.ParentQueueId);
+                parentApproved = parent != null
+                    && !string.IsNullOrWhiteSpace(parent.ApprovalId)
+                    && parent.Status is "sent" or "delivered" or "replied" or "approved" or "approved_for_next_send";
+            }
         }
+
+        var ownerApproved = isFollowUp
+            ? parentApproved
+            : await HasOwnerApprovalAsync(item);
+
+        var prospect = await _db.LoadAsync<PartnerProspect>(item.ProspectId);
+        var prospectIneligible = prospect != null && IsProspectIneligible(prospect);
 
         // Settings DailyLimit is the authoritative global cap. PARTNER-001 must not raise it.
         var dailyCap = settings.DailyLimit > 0 ? settings.DailyLimit : PartnerOutreachRules.DefaultDailyLimit;
@@ -1016,7 +1212,7 @@ public sealed partial class PartnerOutreachService : IPartnerOutreachService
             FromEmail = FromEmail,
             ReplyToEmail = ReplyTo,
             ComplaintPause = settings.ComplaintPause,
-            Approved = !string.IsNullOrWhiteSpace(item.ApprovalId) || parentApproved,
+            Approved = ownerApproved,
             ApprovalFingerprint = item.Fingerprint,
             CurrentFingerprint = current,
             OptedOut = suppress != null && suppress.Reason is "opt_out" or "unsubscribe" or "list_unsubscribe",
@@ -1048,8 +1244,14 @@ public sealed partial class PartnerOutreachService : IPartnerOutreachService
             CampaignActive = campaignActive,
             AutomaticQualifiedSend = settings.AutomaticSending && settings.SendQualifiedAutomatically,
             DryRun = settings.DryRun,
+            ProspectIneligible = prospectIneligible,
         };
     }
+
+    internal static bool IsProspectIneligible(PartnerProspect p) =>
+        string.Equals(p.Status, "ineligible", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(p.AcquisitionStatus, "INELIGIBLE", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(p.AcquisitionStatus, "REJECTED", StringComparison.OrdinalIgnoreCase);
 
     static bool IsAlreadySentQueueItem(PartnerQueueItem item) =>
         item.SentAt != null
@@ -1716,7 +1918,8 @@ public sealed partial class PartnerOutreachService : IPartnerOutreachService
                 or PartnerCrmLifecycle.AcqReplied or PartnerCrmLifecycle.AcqInterested
                 or PartnerCrmLifecycle.AcqConverted
             || (!string.IsNullOrWhiteSpace(p.Email) && p.Email.Contains('@')));
-        var approved = queue.Count(q => q.Status == "approved");
+        var approved = queue.Count(q =>
+            q.FollowUpNumber == 0 && q.Status is "approved" or "approved_for_next_send");
         var approvedProspects = prospects.Count(p =>
             p.AcquisitionStatus == PartnerCrmLifecycle.AcqApproved
             || p.Status == "approved"
@@ -1786,9 +1989,8 @@ public sealed partial class PartnerOutreachService : IPartnerOutreachService
         var sendableNow = readiness.SendableNow;
         var humanReview = prospects.Count(p =>
             string.Equals(p.ContactDiscoveryStatus, ContactDiscoveryRules.DiscoveryReviewRequired, StringComparison.OrdinalIgnoreCase));
-        var awaitingApproval = settings.AutomaticSending && settings.SendQualifiedAutomatically
-            ? 0
-            : drafts;
+        // Always report true pending-approval draft counts (never hide when auto-send is on).
+        var awaitingApproval = drafts;
         var scheduledFollowUps = queue.Count(q => q.Status == "scheduled" && q.FollowUpNumber > 0);
         var scheduled = scheduledFollowUps;
         var contactNeeded = prospects.Count(p =>
@@ -1878,10 +2080,10 @@ public sealed partial class PartnerOutreachService : IPartnerOutreachService
                 buyers,
                 revenue = revenueCents,
                 humanReview,
-                // legacy keys — approved is no longer a required automatic step
-                approved = autoEligible,
+                // True counts even when AutomaticSending is on (no longer forced to autoEligible/0).
+                approved,
                 contactNeeded,
-                drafts = autoEligible,
+                drafts,
                 awaitingApproval,
                 scheduled,
                 scheduledFollowUps,
@@ -2896,6 +3098,16 @@ public sealed partial class PartnerOutreachService : IPartnerOutreachService
         DateTime now)
     {
         var prospectId = p.ProspectId;
+        // Contact accuracy: the email must belong to this prospect's own site (or be a mailto on it).
+        // Mismatches are parked for admin review with the conflicting evidence — never attached,
+        // never qualified, never drafted, and OfficialDomain is never taken from the email.
+        var association = ContactDiscoveryRules.AssessEmailAssociation(
+            signals.Email, p.Website, p.OfficialDomain, signals.SourceUrl, signals.SourceType);
+        if (!association.Matches)
+        {
+            return await ApplyPendingReviewAsync(
+                p, actor, ContactDiscoveryRules.AsReviewSignals(signals, association), result, dryRun, now);
+        }
         // A prospect already contacted keeps that state: re-finding their public email must
         // not rewind them to "contactable" or mint a second initial draft (2026-11-20
         // duplicates — the sent FO0 rows are gone, the prospect record is the proof).
@@ -2908,7 +3120,7 @@ public sealed partial class PartnerOutreachService : IPartnerOutreachService
             p.ContactName = signals.ContactName;
         p.SourceVerifiedOn = signals.VerifiedOnUtc.ToString("yyyy-MM-dd");
         p.EmailVerifiedOn = signals.VerifiedOnUtc.ToString("yyyy-MM-dd");
-        p.OfficialDomain = p.Email.Contains('@') ? p.Email.Split('@')[1] : p.OfficialDomain;
+        p.OfficialDomain = ContactDiscoveryRules.ResolveOfficialDomain(p.Website, p.OfficialDomain);
         p.EmailVerificationStatus = "verified_public";
         p.EmailSource = "public_listing";
         p.ContactState = PartnerCrmLifecycle.ContactFound;
@@ -3645,7 +3857,7 @@ public sealed partial class PartnerOutreachService : IPartnerOutreachService
         p.ContactSourceUrl = p.PendingReviewSourceUrl ?? p.ContactSourceUrl;
         if (string.IsNullOrWhiteSpace(p.SourceUrl)) p.SourceUrl = p.ContactSourceUrl;
         p.ContactSourceType ??= "website_page";
-        p.OfficialDomain = email.Contains('@') ? email.Split('@')[1] : p.OfficialDomain;
+        p.OfficialDomain = ContactDiscoveryRules.ResolveOfficialDomain(p.Website, p.OfficialDomain);
         p.EmailVerificationStatus = "verified_public";
         p.EmailVerifiedOn = now.ToString("yyyy-MM-dd");
         p.SourceVerifiedOn ??= p.EmailVerifiedOn;

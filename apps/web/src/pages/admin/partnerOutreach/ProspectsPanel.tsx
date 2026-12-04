@@ -112,9 +112,12 @@ type ManualContactForm = {
   phone: string;
   sourceUrl: string;
   notes: string;
+  /** Prospect website — corrected via PUT /prospects/{id} so the email/domain re-check uses it. */
+  website: string;
 };
 
 const emptyContactForm = (p?: PartnerProspect | null): ManualContactForm => ({
+  website: p?.website || '',
   email: p?.email || '',
   contactName: p?.contactName || '',
   contactRole: p?.contactRole || '',
@@ -127,6 +130,81 @@ const emptyContactForm = (p?: PartnerProspect | null): ManualContactForm => ({
 function isValidEmailSyntax(email: string): boolean {
   const e = email.trim().toLowerCase();
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
+}
+
+/** Types the API auto-qualifies, plus community/other which are stored but never auto-qualify. */
+const ADD_PROSPECT_TYPES = [
+  'gym',
+  'studio',
+  'run_club',
+  'pickleball',
+  'cycling',
+  'crossfit',
+  'rec_sports',
+  'soccer',
+  'volleyball',
+  'tennis',
+  'swimming',
+  'personal_trainer',
+  'outdoor_club',
+  'hiking',
+  'community',
+  'other',
+] as const;
+
+const ADD_PROSPECT_EMAIL_SOURCES = [
+  { value: 'public_listing', label: 'Public listing' },
+  { value: 'owner_supplied', label: 'Owner supplied' },
+  { value: 'prior_engagement', label: 'Prior engagement' },
+] as const;
+
+type AddProspectForm = {
+  organizationName: string;
+  website: string;
+  sourceUrl: string;
+  country: string;
+  metro: string;
+  organizationType: string;
+  email: string;
+  contactName: string;
+  emailSource: string;
+  notes: string;
+};
+
+const emptyAddProspectForm = (): AddProspectForm => ({
+  organizationName: '',
+  website: '',
+  sourceUrl: '',
+  country: 'us',
+  metro: '',
+  organizationType: 'gym',
+  email: '',
+  contactName: '',
+  emailSource: 'public_listing',
+  notes: '',
+});
+
+function hostOf(value: string): string | null {
+  const raw = value.trim();
+  if (!raw) return null;
+  try {
+    const host = new URL(raw.includes('://') ? raw : `https://${raw}`).hostname.toLowerCase();
+    return host.replace(/^www\./, '') || null;
+  } catch {
+    return null;
+  }
+}
+
+/** Advisory only — the API re-checks authoritatively. Same-site hosts/subdomains count as a match. */
+function emailDomainMismatch(email: string, website: string): string | null {
+  const at = email.trim().toLowerCase().split('@');
+  const site = hostOf(website);
+  if (at.length !== 2 || !at[1] || !site) return null;
+  const domain = at[1];
+  if (domain === site || domain.endsWith(`.${site}`) || site.endsWith(`.${domain}`)) return null;
+  const root = (h: string) => h.split('.').slice(-2).join('.');
+  if (root(domain) === root(site)) return null;
+  return `Email domain ${domain} differs from website ${site} — confirm this address really belongs to the organization.`;
 }
 
 interface Props extends PanelSharedProps {
@@ -202,6 +280,12 @@ export const ProspectsPanel: React.FC<Props> = ({
   const [contactMode, setContactMode] = useState<ContactFormMode>('closed');
   const [contactForm, setContactForm] = useState<ManualContactForm>(emptyContactForm());
   const [contactBusy, setContactBusy] = useState(false);
+  /** Shown inside the drawer form — page-level banners sit behind the drawer backdrop. */
+  const [contactError, setContactError] = useState<string | null>(null);
+  const [addOpen, setAddOpen] = useState(false);
+  const [addForm, setAddForm] = useState<AddProspectForm>(emptyAddProspectForm());
+  const [addBusy, setAddBusy] = useState(false);
+  const [addError, setAddError] = useState<string | null>(null);
   const [discoverJob, setDiscoverJob] = useState<ContactDiscoveryJob | null>(null);
   const [pipeline, setPipeline] = useState<PipelineCounters | null>(null);
   const [discoverMoreBusy, setDiscoverMoreBusy] = useState(false);
@@ -365,6 +449,7 @@ export const ProspectsPanel: React.FC<Props> = ({
     setDetailTimeline(parseTimeline(p.timelineJson));
     setContactMode('closed');
     setDuplicateWarn(null);
+    setContactError(null);
     setContactForm(emptyContactForm(p));
     void loadDetail(p.prospectId);
   };
@@ -373,6 +458,7 @@ export const ProspectsPanel: React.FC<Props> = ({
   const openContactForm = (p: PartnerProspect) => {
     setContactMode('form');
     setDuplicateWarn(null);
+    setContactError(null);
     setContactForm(emptyContactForm(p));
   };
 
@@ -399,11 +485,14 @@ export const ProspectsPanel: React.FC<Props> = ({
       return false;
     }
     if (raw?.ok === false) {
-      onError(raw.message || raw.reason || 'Could not save contact');
+      const text = raw.message || raw.reason || 'Could not save contact';
+      setContactError(text);
+      onError(text);
       return false;
     }
 
     setDuplicateWarn(null);
+    setContactError(null);
     setContactMode('closed');
     if (raw.prospect) {
       setSelected(raw.prospect);
@@ -442,14 +531,23 @@ export const ProspectsPanel: React.FC<Props> = ({
     if (!selected) return;
     const email = contactForm.email.trim().toLowerCase();
     if (!isValidEmailSyntax(email)) {
+      setContactError('Enter a valid email address.');
       onError('Enter a valid email address.');
-      setResearchBanner({ severity: 'error', text: 'Enter a valid email address.' });
       return;
     }
     setContactBusy(true);
+    setContactError(null);
     onError(null);
     onNotice(null);
     try {
+      // A corrected website must be saved first: the API derives OfficialDomain from it and
+      // re-checks the email's domain against it. Errors here surface verbatim and stop the save.
+      const website = contactForm.website.trim();
+      if (website && website !== (selected.website || '').trim()) {
+        await adminApiService.put(`${API}/prospects/${encodeURIComponent(selected.prospectId)}`, {
+          website,
+        });
+      }
       const raw = (await adminApiService.post(
         `${API}/prospects/${encodeURIComponent(selected.prospectId)}/manual-contact`,
         {
@@ -478,10 +576,72 @@ export const ProspectsPanel: React.FC<Props> = ({
       await applyManualContactResult(raw);
     } catch (e: unknown) {
       const text = e instanceof Error ? e.message : 'Failed to save contact';
-      setResearchBanner({ severity: 'error', text });
+      setContactError(text);
       onError(text);
     } finally {
       setContactBusy(false);
+    }
+  };
+
+  const openAddProspect = () => {
+    setAddForm(emptyAddProspectForm());
+    setAddError(null);
+    setAddOpen(true);
+  };
+
+  const saveNewProspect = async () => {
+    const f = addForm;
+    const email = f.email.trim().toLowerCase();
+    // Only cheap required-field checks here; every business rule comes back from the API verbatim.
+    if (!f.organizationName.trim()) return setAddError('Organization name is required.');
+    if (!f.country.trim() || !f.metro.trim()) return setAddError('Country and metro / city are required.');
+    if (email && !isValidEmailSyntax(email)) return setAddError('Enter a valid email address.');
+
+    setAddBusy(true);
+    setAddError(null);
+    onError(null);
+    onNotice(null);
+    try {
+      const created = (await adminApiService.post(`${API}/prospects`, {
+        organizationName: f.organizationName.trim(),
+        website: f.website.trim() || undefined,
+        sourceUrl: f.sourceUrl.trim() || undefined,
+        country: f.country.trim(),
+        city: f.metro.trim(),
+        metro: f.metro.trim(),
+        organizationType: f.organizationType,
+        prospectCategory: f.organizationType,
+        prospectType: 'organization',
+        discoverySource: 'manual_admin',
+        contactName: f.contactName.trim() || undefined,
+        notes: f.notes.trim() || undefined,
+        ...(email
+          ? {
+              email,
+              emailSource: f.emailSource,
+              emailSourceUrl: f.sourceUrl.trim() || undefined,
+            }
+          : {}),
+      })) as PartnerProspect;
+      // CreateProspect dedupes silently by returning the existing record — say so instead of "created".
+      const existed = prospects.some((p) => p.prospectId === created?.prospectId);
+      if (existed) {
+        const text = `Not created — already exists as "${created.organizationName}" (${created.prospectId}).`;
+        setAddError(text);
+        return;
+      }
+      setAddOpen(false);
+      const text = `Added prospect ${created?.organizationName || f.organizationName.trim()}${
+        email ? '' : ' — no email yet (use Find contact or Enter contact manually)'
+      }`;
+      setResearchBanner({ severity: 'success', text });
+      onNotice(text);
+      requestRefresh();
+      await load();
+    } catch (e: unknown) {
+      setAddError(e instanceof Error ? e.message : 'Failed to add prospect');
+    } finally {
+      setAddBusy(false);
     }
   };
 
@@ -856,6 +1016,9 @@ export const ProspectsPanel: React.FC<Props> = ({
           {pipeline?.partnersLifetime ?? '—'}
         </Typography>
         <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
+          <Button size="small" variant="outlined" onClick={openAddProspect}>
+            Add prospect
+          </Button>
           <Button
             size="small"
             variant="outlined"
@@ -1490,6 +1653,15 @@ export const ProspectsPanel: React.FC<Props> = ({
                 <TextField
                   fullWidth
                   size="small"
+                  label="Website"
+                  helperText="Fix a wrong or dead website here; it sets the official domain the email is checked against."
+                  value={contactForm.website}
+                  onChange={(e) => setContactForm((f) => ({ ...f, website: e.target.value }))}
+                  sx={{ mb: 1 }}
+                />
+                <TextField
+                  fullWidth
+                  size="small"
                   label="Notes"
                   value={contactForm.notes}
                   onChange={(e) => setContactForm((f) => ({ ...f, notes: e.target.value }))}
@@ -1497,6 +1669,11 @@ export const ProspectsPanel: React.FC<Props> = ({
                   multiline
                   minRows={2}
                 />
+                {contactError && (
+                  <Alert severity="error" sx={{ mb: 1.25, wordBreak: 'break-word' }}>
+                    {contactError}
+                  </Alert>
+                )}
                 {duplicateWarn && (
                   <Alert severity="warning" sx={{ mb: 1.25 }}>
                     {duplicateWarn.message}
@@ -1511,6 +1688,7 @@ export const ProspectsPanel: React.FC<Props> = ({
                     onClick={() => {
                       setContactMode('closed');
                       setDuplicateWarn(null);
+                      setContactError(null);
                     }}
                     disabled={contactBusy}
                   >
@@ -1665,6 +1843,129 @@ export const ProspectsPanel: React.FC<Props> = ({
           </Box>
         )}
       </Drawer>
+
+      <Dialog open={addOpen} onClose={() => !addBusy && setAddOpen(false)} maxWidth="sm" fullWidth>
+        <DialogTitle>Add prospect</DialogTitle>
+        <DialogContent>
+          <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
+            Creates one prospect only — nothing is drafted or sent. Only enter an email that is publicly
+            listed, owner-supplied, or from a prior engagement.
+          </Typography>
+          <Stack spacing={1.25} sx={{ mt: 0.5 }}>
+            <TextField
+              size="small"
+              required
+              autoFocus
+              label="Organization name"
+              value={addForm.organizationName}
+              onChange={(e) => setAddForm((f) => ({ ...f, organizationName: e.target.value }))}
+            />
+            <TextField
+              size="small"
+              label="Website"
+              placeholder="https://example.com"
+              value={addForm.website}
+              onChange={(e) => setAddForm((f) => ({ ...f, website: e.target.value }))}
+            />
+            <TextField
+              size="small"
+              label="Source URL"
+              helperText="Page where the email / organization was found. Required for a public-listing email."
+              value={addForm.sourceUrl}
+              onChange={(e) => setAddForm((f) => ({ ...f, sourceUrl: e.target.value }))}
+            />
+            <Stack direction="row" spacing={1.25}>
+              <TextField
+                size="small"
+                required
+                label="Country"
+                helperText="e.g. us, gb"
+                value={addForm.country}
+                onChange={(e) => setAddForm((f) => ({ ...f, country: e.target.value }))}
+                sx={{ width: 140 }}
+              />
+              <TextField
+                size="small"
+                required
+                fullWidth
+                label="Metro / city"
+                value={addForm.metro}
+                onChange={(e) => setAddForm((f) => ({ ...f, metro: e.target.value }))}
+              />
+            </Stack>
+            <FormControl size="small" fullWidth>
+              <InputLabel id="add-prospect-type-label">Organization type</InputLabel>
+              <Select
+                labelId="add-prospect-type-label"
+                label="Organization type"
+                value={addForm.organizationType}
+                onChange={(e) => setAddForm((f) => ({ ...f, organizationType: String(e.target.value) }))}
+              >
+                {ADD_PROSPECT_TYPES.map((t) => (
+                  <MenuItem key={t} value={t}>
+                    {formatProspectType(t)}
+                  </MenuItem>
+                ))}
+              </Select>
+            </FormControl>
+            <Divider />
+            <TextField
+              size="small"
+              label="Email (optional)"
+              value={addForm.email}
+              onChange={(e) => setAddForm((f) => ({ ...f, email: e.target.value }))}
+              helperText={emailDomainMismatch(addForm.email, addForm.website) || undefined}
+              FormHelperTextProps={
+                emailDomainMismatch(addForm.email, addForm.website)
+                  ? { sx: { color: 'warning.main' } }
+                  : undefined
+              }
+            />
+            <TextField
+              size="small"
+              label="Contact name"
+              value={addForm.contactName}
+              onChange={(e) => setAddForm((f) => ({ ...f, contactName: e.target.value }))}
+            />
+            <FormControl size="small" fullWidth disabled={!addForm.email.trim()}>
+              <InputLabel id="add-prospect-email-source-label">Email source</InputLabel>
+              <Select
+                labelId="add-prospect-email-source-label"
+                label="Email source"
+                value={addForm.emailSource}
+                onChange={(e) => setAddForm((f) => ({ ...f, emailSource: String(e.target.value) }))}
+              >
+                {ADD_PROSPECT_EMAIL_SOURCES.map((s) => (
+                  <MenuItem key={s.value} value={s.value}>
+                    {s.label}
+                  </MenuItem>
+                ))}
+              </Select>
+            </FormControl>
+            <TextField
+              size="small"
+              multiline
+              minRows={2}
+              label="Notes (commercial relevance)"
+              value={addForm.notes}
+              onChange={(e) => setAddForm((f) => ({ ...f, notes: e.target.value }))}
+            />
+            {addError && (
+              <Alert severity="error" sx={{ wordBreak: 'break-word' }}>
+                {addError}
+              </Alert>
+            )}
+          </Stack>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setAddOpen(false)} disabled={addBusy}>
+            Cancel
+          </Button>
+          <Button variant="contained" disabled={addBusy} onClick={() => void saveNewProspect()}>
+            {addBusy ? 'Creating…' : 'Create prospect'}
+          </Button>
+        </DialogActions>
+      </Dialog>
 
       <Dialog open={!!confirmDiscovery} onClose={() => setConfirmDiscovery(null)}>
         <DialogTitle>Discover contacts</DialogTitle>

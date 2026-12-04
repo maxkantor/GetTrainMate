@@ -35,6 +35,28 @@ public static class PartnerAudience
     public static bool IsQualified(int score, int minScore) =>
         score > 0 && score >= minScore;
 
+    /// <summary>
+    /// Score threshold AND commercial allowlist: community, creator, influencer, event_venue,
+    /// unknown and similar types never qualify automatically, whatever their score.
+    /// </summary>
+    public static bool IsQualified(int score, int minScore, string? organizationType) =>
+        IsQualified(score, minScore) && IsAutoQualifyingType(organizationType);
+
+    static readonly HashSet<string> AutoQualifyingTypes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "pickleball", "run_club", "cycling",
+        "crossfit_hyrox", "crossfit", "hyrox",
+        "rec_sports", "soccer", "volleyball", "tennis", "swimming",
+        "personal_trainer", "trainer",
+        "gym", "studio",
+        // Curated Atlanta seed types that are real sports/outdoor training groups.
+        "outdoor_club", "hiking",
+    };
+
+    /// <summary>True only for commercially qualified sports/fitness org types.</summary>
+    public static bool IsAutoQualifyingType(string? organizationType) =>
+        AutoQualifyingTypes.Contains((organizationType ?? "").Trim());
+
     public static string DeliveredTrackingStatus(string? sesConfigurationSet) =>
         string.IsNullOrWhiteSpace(sesConfigurationSet) ? "NOT TRACKED" : "CONFIGURED";
 }

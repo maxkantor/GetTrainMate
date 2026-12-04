@@ -838,12 +838,12 @@ public class PartnerOutreachTests
     }
 
     [Fact]
-    public void Automatic_qualified_send_does_not_require_approval()
+    public void Automatic_qualified_send_still_requires_owner_approval()
     {
         var ctx = BaseSendContext();
         ctx.Approved = false;
         ctx.AutomaticQualifiedSend = true;
-        Assert.Null(PartnerOutreachRules.EvaluateSendGate(ctx));
+        Assert.Equal("missing_authorization_record", PartnerOutreachRules.EvaluateSendGate(ctx));
     }
 
     [Fact]
@@ -853,6 +853,33 @@ public class PartnerOutreachTests
         ctx.Approved = false;
         ctx.AutomaticQualifiedSend = false;
         Assert.Equal("missing_authorization_record", PartnerOutreachRules.EvaluateSendGate(ctx));
+    }
+
+    [Fact]
+    public void Owner_approved_initial_sends_with_automatic_qualified_flag()
+    {
+        var ctx = BaseSendContext();
+        ctx.Approved = true;
+        ctx.AutomaticQualifiedSend = true;
+        Assert.Null(PartnerOutreachRules.EvaluateSendGate(ctx));
+    }
+
+    [Fact]
+    public void System_approver_identity_is_not_owner_approval()
+    {
+        Assert.False(PartnerApprovalIdentity.IsOwnerApproval("automatic", "automatic"));
+        Assert.False(PartnerApprovalIdentity.IsOwnerApproval("scheduler", "automatic"));
+        Assert.False(PartnerApprovalIdentity.IsOwnerApproval("eventbridge", "automatic"));
+        Assert.True(PartnerApprovalIdentity.IsOwnerApproval("mykantor@bellsouth.net", "approved"));
+    }
+
+    [Fact]
+    public void Prospect_ineligible_blocks_initial_send()
+    {
+        var ctx = BaseSendContext();
+        ctx.Approved = true;
+        ctx.ProspectIneligible = true;
+        Assert.Equal("prospect_ineligible", PartnerOutreachRules.EvaluateSendGate(ctx));
     }
 
     [Fact]
@@ -1028,13 +1055,13 @@ public class PartnerOutreachTests
     }
 
     [Fact]
-    public void Nine_automatic_ready_prospects_send_without_approval_or_browser()
+    public void Nine_owner_approved_automatic_prospects_send_without_browser()
     {
         var accepted = 0;
         for (var i = 0; i < 9; i++)
         {
             var ctx = BaseSendContext();
-            ctx.Approved = false;
+            ctx.Approved = true;
             ctx.AutomaticQualifiedSend = true;
             ctx.DryRun = false;
             ctx.SentToday = accepted;
@@ -1047,7 +1074,7 @@ public class PartnerOutreachTests
 
         var retry = BaseSendContext();
         retry.AutomaticQualifiedSend = true;
-        retry.Approved = false;
+        retry.Approved = true;
         retry.AlreadySentThisRecipient = true;
         Assert.Equal("duplicate_recipient", PartnerOutreachRules.EvaluateSendGate(retry));
     }
@@ -1057,7 +1084,7 @@ public class PartnerOutreachTests
     {
         var london = BaseSendContext();
         london.AutomaticQualifiedSend = true;
-        london.Approved = false;
+        london.Approved = true;
         london.DuplicateOrganizationInitial = true;
         Assert.Equal("duplicate_organization", PartnerOutreachRules.EvaluateSendGate(london));
     }
@@ -1172,7 +1199,7 @@ public class PartnerOutreachTests
     {
         var auto = BaseSendContext();
         auto.AutomaticQualifiedSend = true;
-        auto.Approved = false;
+        auto.Approved = true;
         auto.AlreadySentThisRecipient = true;
         Assert.Equal("duplicate_recipient", PartnerOutreachRules.EvaluateSendGate(auto));
 

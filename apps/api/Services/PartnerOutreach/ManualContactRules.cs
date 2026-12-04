@@ -74,7 +74,8 @@ public static class ManualContactRules
         p.ContactSourceType = ContactSourceTypeManualAdmin;
         p.EmailVerificationStatus = VerificationManualUnverified;
         p.EmailVerifiedOn = null; // not verified by system
-        p.OfficialDomain = email.Contains('@') ? email.Split('@')[1] : p.OfficialDomain;
+        // OfficialDomain is the prospect's website host; a manual email never redefines it.
+        p.OfficialDomain = ContactDiscoveryRules.ResolveOfficialDomain(p.Website, p.OfficialDomain);
 
         if (!string.IsNullOrWhiteSpace(contactName))
             p.ContactName = contactName.Trim();

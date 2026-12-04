@@ -25,6 +25,18 @@ import { adminApiService } from '@/services/adminApiService';
 
 type ApprovalTab = 'needs' | 'sent' | 'blocked';
 
+/** Terminal / held queue statuses. All rows stay in the queue — these only label them. */
+const FAILURE_STATUSES = ['failed', 'bounced', 'opted_out', 'rejected', 'suppressed', 'ineligible'] as const;
+type FailureStatus = (typeof FAILURE_STATUSES)[number];
+const FAILURE_LABELS: Record<FailureStatus, string> = {
+  failed: 'Failed',
+  bounced: 'Bounced',
+  opted_out: 'Opted out',
+  rejected: 'Rejected',
+  suppressed: 'Suppressed',
+  ineligible: 'Ineligible',
+};
+
 type RunResult = {
   severity: 'success' | 'error' | 'warning' | 'info';
   title: string;
@@ -166,15 +178,55 @@ export const ApprovalsPanel: React.FC<PanelSharedProps & { initialStatus?: strin
   );
 
   const blockedRows = useMemo(
-    () =>
-      queue.filter((q) =>
-        ['failed', 'bounced', 'opted_out', 'rejected', 'suppressed'].includes(q.status || ''),
-      ),
+    () => queue.filter((q) => (FAILURE_STATUSES as readonly string[]).includes(q.status || '')),
     [queue],
   );
 
+  /** Per-status counts so a bounce / opt-out is never lumped in with a send failure. */
+  const failureCounts = useMemo(() => {
+    const counts: Record<FailureStatus, number> = {
+      failed: 0,
+      bounced: 0,
+      opted_out: 0,
+      rejected: 0,
+      suppressed: 0,
+      ineligible: 0,
+    };
+    for (const q of blockedRows) counts[q.status as FailureStatus] += 1;
+    return counts;
+  }, [blockedRows]);
+
+  /** Held tab: scheduled/deferred first, then each failure status as its own group. */
+  const heldGroups = useMemo(() => {
+    const groups: Array<{ key: string; label: string; rows: PartnerQueueItem[] }> = [];
+    if (deferred.length) groups.push({ key: 'scheduled', label: 'Scheduled follow-ups', rows: deferred });
+    for (const status of FAILURE_STATUSES) {
+      const rows = blockedRows.filter((q) => q.status === status);
+      if (rows.length) groups.push({ key: status, label: FAILURE_LABELS[status], rows });
+    }
+    return groups;
+  }, [deferred, blockedRows]);
+
   const items =
-    tab === 'needs' ? needsApproval : tab === 'sent' ? recentlySent : [...deferred, ...blockedRows];
+    tab === 'needs'
+      ? needsApproval
+      : tab === 'sent'
+        ? recentlySent
+        : heldGroups.flatMap((g) => g.rows);
+
+  const groupHeaderByQueueId = useMemo(() => {
+    const map = new Map<string, { label: string; count: number }>();
+    for (const g of heldGroups) {
+      if (g.rows[0]) map.set(g.rows[0].queueId, { label: g.label, count: g.rows.length });
+    }
+    return map;
+  }, [heldGroups]);
+
+  const failureSummary = FAILURE_STATUSES.filter(
+    (s) => s !== 'ineligible' || failureCounts.ineligible > 0,
+  )
+    .map((s) => `${FAILURE_LABELS[s]} ${failureCounts[s]}`)
+    .join(' · ');
 
   const toggle = (id: string) => {
     setSelectedIds((prev) => {
@@ -481,11 +533,16 @@ export const ApprovalsPanel: React.FC<PanelSharedProps & { initialStatus?: strin
             <Button size="small" variant="outlined" onClick={() => void runDedupe()} disabled={busy}>
               Run dedupe
             </Button>
+            {tab === 'blocked' && (
+              <Typography variant="body2" color="text.secondary" sx={{ alignSelf: 'center' }}>
+                Scheduled follow-ups {deferred.length} · {failureSummary}
+              </Typography>
+            )}
             {tab === 'needs' && (
               <>
                 <Typography variant="body2" color="text.secondary" sx={{ alignSelf: 'center' }}>
                   Selected {selectedCount} · Eligible {items.length} · Scheduled follow-ups{' '}
-                  {deferred.length} · Failed {blockedRows.length}
+                  {deferred.length} · {failureSummary}
                 </Typography>
                 <Button size="small" onClick={toggleAll} disabled={items.length === 0 || busy}>
                   {selectedIds.size === items.length && items.length > 0 ? 'Clear' : 'Select all'}
@@ -540,9 +597,18 @@ export const ApprovalsPanel: React.FC<PanelSharedProps & { initialStatus?: strin
         <Box sx={{ display: 'grid', gap: 1 }}>
           {items.map((q) => {
             const alreadySent = Boolean(q.sentAt) || Boolean(q.sesMessageId) || q.status === 'sent';
+            const groupHeader = tab === 'blocked' ? groupHeaderByQueueId.get(q.queueId) : undefined;
             return (
+              <React.Fragment key={q.queueId}>
+                {groupHeader && (
+                  <Typography
+                    variant="caption"
+                    sx={{ fontWeight: 800, letterSpacing: 0.6, textTransform: 'uppercase', mt: 1 }}
+                  >
+                    {groupHeader.label} ({groupHeader.count})
+                  </Typography>
+                )}
               <Box
-                key={q.queueId}
                 sx={{
                   display: 'grid',
                   gridTemplateColumns: tab === 'needs' ? 'auto 1fr auto' : '1fr auto',
@@ -579,6 +645,17 @@ export const ApprovalsPanel: React.FC<PanelSharedProps & { initialStatus?: strin
                   ) : (
                     <Typography variant="caption" color="text.secondary" noWrap>
                       {previewText(q.bodyText, 120)}
+                    </Typography>
+                  )}
+                  {tab === 'blocked' && (
+                    <Typography
+                      variant="caption"
+                      display="block"
+                      color={q.status === 'failed' ? 'error.main' : 'text.secondary'}
+                      sx={{ fontWeight: 700 }}
+                    >
+                      {FAILURE_LABELS[q.status as FailureStatus] ?? q.status}
+                      {q.lastError ? ` — ${q.lastError}` : ''}
                     </Typography>
                   )}
                 </Box>
@@ -619,6 +696,7 @@ export const ApprovalsPanel: React.FC<PanelSharedProps & { initialStatus?: strin
                   </Stack>
                 )}
               </Box>
+              </React.Fragment>
             );
           })}
         </Box>

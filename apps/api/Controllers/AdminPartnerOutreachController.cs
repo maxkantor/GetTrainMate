@@ -53,10 +53,13 @@ public class AdminPartnerOutreachController : ControllerBase
     }
 
     [HttpPut("prospects/{id}")]
-    public async Task<IActionResult> UpdateProspect(string id, [FromBody] PartnerProspect body)
+    public async Task<IActionResult> UpdateProspect(string id, [FromBody] UpdateProspectRequest? body)
     {
-        try { return Ok(await _svc.UpdateProspectAsync(id, body)); }
+        // Bind to a sparse DTO: binding straight to PartnerProspect would fill defaults
+        // (e.g. Status = "prospect") and silently overwrite fields the caller never sent.
+        try { return Ok(await _svc.UpdateProspectAsync(id, (body ?? new UpdateProspectRequest()).ToPatch(), Actor())); }
         catch (KeyNotFoundException) { return NotFound(); }
+        catch (InvalidOperationException ex) { return BadRequest(new { error = ex.Message }); }
     }
 
     [HttpPost("prospects/{id}/interested")]
@@ -579,6 +582,54 @@ public class AdminPartnerOutreachController : ControllerBase
     [HttpPost("dedupe")]
     public async Task<IActionResult> Dedupe([FromBody] DedupeRequest? req) =>
         Ok(await _svc.DedupeAsync(req?.DryRun ?? false));
+}
+
+/// <summary>Sparse patch for PUT prospects/{id}. Null/blank = leave the stored value unchanged.</summary>
+public class UpdateProspectRequest
+{
+    public string? OrganizationName { get; set; }
+    public string? Notes { get; set; }
+    public string? Status { get; set; }
+    public string? PartnerCode { get; set; }
+    public string? LandingUrl { get; set; }
+    public string? CrmLifecycle { get; set; }
+    public string? ContactState { get; set; }
+    public string? EmailState { get; set; }
+    public string? Phone { get; set; }
+    public string? ContactRole { get; set; }
+    public string? FacebookUrl { get; set; }
+    public string? InstagramUrl { get; set; }
+    public string? LinkedInUrl { get; set; }
+    public string? Email { get; set; }
+    public string? OfficialDomain { get; set; }
+    public string? SourceUrl { get; set; }
+    public string? EmailSourceUrl { get; set; }
+    public string? EmailVerificationStatus { get; set; }
+    public string? Website { get; set; }
+
+    public PartnerProspect ToPatch() => new()
+    {
+        OrganizationName = OrganizationName ?? "",
+        Notes = Notes,
+        // PartnerProspect defaults Status to "prospect"; blank here means "do not change".
+        Status = Status ?? "",
+        PartnerCode = PartnerCode,
+        LandingUrl = LandingUrl,
+        CrmLifecycle = CrmLifecycle,
+        ContactState = ContactState,
+        EmailState = EmailState,
+        Phone = Phone,
+        ContactRole = ContactRole,
+        FacebookUrl = FacebookUrl,
+        InstagramUrl = InstagramUrl,
+        LinkedInUrl = LinkedInUrl,
+        Email = Email ?? "",
+        OfficialDomain = OfficialDomain,
+        SourceUrl = SourceUrl,
+        EmailSourceUrl = EmailSourceUrl,
+        EmailVerificationStatus = EmailVerificationStatus,
+        Website = Website,
+    };
 }
 
 public class AutomaticRunRequest

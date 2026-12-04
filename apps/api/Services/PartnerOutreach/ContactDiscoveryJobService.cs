@@ -34,6 +34,9 @@ public sealed class ContactDiscoveryCheckpoint
 /// <summary>
 /// Durable contact-discovery runner. One GET/advance processes a single prospect so
 /// progress survives Lambda timeouts, browser refresh, and admin tab switches.
+/// Jobs do NOT depend solely on admin UI polling: the EventBridge automatic run
+/// (PartnerOutreachService.RunAutomaticAcquisitionAsync) advances the active job with its leftover
+/// wall-clock, so contact research continues with the admin page closed.
 /// </summary>
 public sealed class ContactDiscoveryJobService : IContactDiscoveryJobService
 {

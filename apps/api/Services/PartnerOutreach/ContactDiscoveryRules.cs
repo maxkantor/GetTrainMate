@@ -84,6 +84,14 @@ public sealed class ContactDiscoveryResult
     public object? WouldSave { get; set; }
 }
 
+/// <summary>Outcome of checking a discovered email against the prospect's own website.</summary>
+public sealed record ContactAssociation(
+    bool Matches,
+    string Method,
+    string? EmailDomain,
+    string? SiteHost,
+    string? Conflict);
+
 /// <summary>
 /// Pure rules for contact discovery: confidence, status progression, cache reuse and
 /// batch candidate selection. No Dynamo or HTTP access.
@@ -150,6 +158,76 @@ public static class ContactDiscoveryRules
         if (domain.EndsWith("." + site, StringComparison.Ordinal)) return true;
         if (site.EndsWith("." + domain, StringComparison.Ordinal)) return true;
         return RegisteredDomain(domain) == RegisteredDomain(site);
+    }
+
+    /// <summary>
+    /// OfficialDomain comes from the prospect's own website host — never from a discovered email.
+    /// Falls back to a previously stored value only when the prospect has no usable website.
+    /// </summary>
+    public static string? ResolveOfficialDomain(string? website, string? existingOfficialDomain = null)
+    {
+        var fromSite = NormalizeHost(website);
+        if (fromSite is not null) return fromSite;
+        var existing = NormalizeHost(existingOfficialDomain);
+        return existing;
+    }
+
+    /// <summary>
+    /// Decides whether a discovered email can be attached to a prospect. It must either share the
+    /// prospect's website host (international domains are fine when they match) or be an explicit
+    /// mailto published on a page of the prospect's own site (confirmed same-business source page).
+    /// The prospect's stored OfficialDomain is only used when it has no website, so an earlier
+    /// email-derived value can never vouch for itself.
+    /// </summary>
+    public static ContactAssociation AssessEmailAssociation(
+        string? email,
+        string? website,
+        string? officialDomain,
+        string? sourceUrl,
+        string? sourceType)
+    {
+        var emailDomain = EmailDomain(email);
+        var siteHost = NormalizeHost(website) ?? NormalizeHost(officialDomain);
+        if (emailDomain is null)
+            return new ContactAssociation(false, "invalid_email", emailDomain, siteHost, "Email has no domain.");
+        if (siteHost is null)
+            return new ContactAssociation(false, "no_prospect_website", emailDomain, siteHost,
+                "Prospect has no verified website host to compare the email domain against.");
+
+        if (DomainMatchesHost(emailDomain, siteHost))
+            return new ContactAssociation(true, "email_domain_matches_website", emailDomain, siteHost, null);
+
+        var sourceHost = NormalizeHost(sourceUrl);
+        var isMailto = (sourceType ?? "").Contains("mailto", StringComparison.OrdinalIgnoreCase);
+        if (sourceHost is not null && isMailto && DomainMatchesHost(sourceHost, siteHost))
+            return new ContactAssociation(true, "mailto_on_official_page", emailDomain, siteHost, null);
+
+        return new ContactAssociation(false, "domain_mismatch", emailDomain, siteHost,
+            $"Email domain {emailDomain} does not match prospect website {siteHost}"
+            + (sourceHost is null ? "" : $" (found on {sourceHost})") + ".");
+    }
+
+    /// <summary>Copy of the probe signals downgraded to MEDIUM with the conflicting evidence in Detail.</summary>
+    public static ContactProbeSignals AsReviewSignals(ContactProbeSignals signals, ContactAssociation association)
+    {
+        var conflict = "Conflicting evidence: " + (association.Conflict ?? association.Method);
+        return new ContactProbeSignals
+        {
+            WebsiteStatus = signals.WebsiteStatus,
+            Email = signals.Email,
+            SourceUrl = signals.SourceUrl,
+            SourceType = signals.SourceType,
+            ContactName = signals.ContactName,
+            ContactFormUrl = signals.ContactFormUrl,
+            Confidence = ConfidenceMedium,
+            ReasonCode = signals.ReasonCode,
+            PagesChecked = signals.PagesChecked,
+            PagesCheckedCount = signals.PagesCheckedCount,
+            SourcesCheckedSummary = signals.SourcesCheckedSummary,
+            Detail = string.IsNullOrWhiteSpace(signals.Detail) ? conflict : signals.Detail!.Trim() + " " + conflict,
+            SampleUrl = signals.SampleUrl,
+            VerifiedOnUtc = signals.VerifiedOnUtc,
+        };
     }
 
     /// <summary>Last two labels (three for known two-part public suffixes) — enough for same-org checks.</summary>

@@ -32,8 +32,6 @@ public sealed class OverpassFitnessDiscoveryProvider
               nwr["leisure"="pitch"]({south},{west},{north},{east});
               nwr["leisure"="track"]({south},{west},{north},{east});
               nwr["amenity"="community_centre"]({south},{west},{north},{east});
-              nwr["amenity"="events_venue"]({south},{west},{north},{east});
-              nwr["amenity"="nightclub"]({south},{west},{north},{east});
               nwr["tourism"="attraction"]["sport"~"."]({south},{west},{north},{east});
               nwr["sport"~"running|tennis|pickleball|cycling|crossfit|fitness|multi|soccer|volleyball|swimming|climbing|yoga|martial_arts|basketball|hiking"]({south},{west},{north},{east});
               nwr["club"="sport"]({south},{west},{north},{east});
@@ -137,6 +135,10 @@ public sealed class OverpassFitnessDiscoveryProvider
         var leisure = GetTag(tags, "leisure")?.ToLowerInvariant() ?? "";
         var amenity = GetTag(tags, "amenity")?.ToLowerInvariant() ?? "";
         var tourism = GetTag(tags, "tourism")?.ToLowerInvariant() ?? "";
+        // Entertainment venues are not fitness partners: no longer queried, and if one still arrives
+        // it maps to a type that never auto-qualifies (checked first so a stray sport tag can't win).
+        if (amenity == "events_venue" || amenity == "nightclub") return "event_venue";
+
         if (sport.Contains("running")) return "run_club";
         if (sport.Contains("pickleball")) return "pickleball";
         if (sport.Contains("tennis")) return "tennis";
@@ -145,8 +147,8 @@ public sealed class OverpassFitnessDiscoveryProvider
         if (sport.Contains("soccer") || sport.Contains("football")) return "soccer";
         if (sport.Contains("volleyball")) return "volleyball";
         if (sport.Contains("swimming")) return "swimming";
-        if (amenity == "community_centre" || amenity == "events_venue") return "community";
-        if (amenity == "nightclub" || GetTag(tags, "club") == "social") return "community";
+        if (amenity == "community_centre") return "community";
+        if (GetTag(tags, "club") == "social") return "community";
         if (tourism == "attraction" && !string.IsNullOrWhiteSpace(sport)) return "rec_sports";
         if (leisure == "pitch" || leisure == "track") return "rec_sports";
         if (leisure == "sports_centre" || GetTag(tags, "club") == "sport") return "rec_sports";
