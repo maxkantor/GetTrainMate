@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-11-25",
+  "updatedAt": "2026-12-05",
   "strategyLock": {
     "status": "REVIEWED",
     "startedEt": "2026-08-24",
@@ -286,6 +286,26 @@
       "customers": 0,
       "outcome": "PUBLISHED",
       "notes": "Wed rotation; Admin SES 010001a2130721bb-…; cold pod needed AWS CLI v2 + npm ignore-scripts deps before runner succeeded"
+    },
+    {
+      "date": "2026-12-05",
+      "channel": "owned_social",
+      "platform": "facebook+instagram",
+      "market": "international",
+      "mode": "DATE",
+      "language": "en",
+      "hook": "date-en-sf-bay",
+      "destination": "/signup",
+      "campaign": "owned-date-en-20261205",
+      "contentId": "date-en-sf-bay",
+      "facebookPostId": "1138684902641972_122145194258773778",
+      "instagramPostId": "18173411326477741",
+      "traffic": null,
+      "signups": 0,
+      "profiles": 0,
+      "customers": 0,
+      "outcome": "PUBLISHED",
+      "notes": "Sat cron; first pass failed (no AWS CLI, husky npm install); retry SES 010001a246863749-…"
     }
   ],
   "doNotRepeat": [
