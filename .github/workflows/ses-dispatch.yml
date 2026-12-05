@@ -144,13 +144,16 @@ jobs:
                   "reply_to": {"partners@gettrainmate.com"},
                   "config_set": "gettrainmate-partner-outreach",
               },
-              # HRW: Reply-To mykantor@bellsouth.net per Max's Nov 23
-              # reply-path resolution. noreply@hybridraceworkouts.com has
-              # NO verified inbound path — never use it as Reply-To.
-              # No HRW SES configuration set exists (gap, see design doc).
+              # HRW: admin@hybridraceworkouts.com is the single SSM sender
+              # identity (Dec 5, 2026). From and Reply-To are both admin@;
+              # admin@ forwards via SES (S3 -> forward) to
+              # maximkantor@gmail.com (verified Dec 5, 4-5s). partners@
+              # retired Dec 5 (receipt rule deleted); noreply@ no longer
+              # used as sender. No HRW SES configuration set exists
+              # (gap, see design doc).
               "hybridraceworkouts": {
-                  "from": "noreply@hybridraceworkouts.com",
-                  "reply_to": {"mykantor@bellsouth.net"},
+                  "from": "admin@hybridraceworkouts.com",
+                  "reply_to": {"admin@hybridraceworkouts.com"},
                   "config_set": "",
               },
               # LNL: support@ is the business sender. Reply-To hello@ is
