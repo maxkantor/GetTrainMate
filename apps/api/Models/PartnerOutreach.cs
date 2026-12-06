@@ -292,6 +292,11 @@ public class PartnerSuppression
     [DynamoDBHashKey]
     public string Email { get; set; } = "";
     public string Reason { get; set; } = "";
+    /// <summary>
+    /// Flexible converter: admin-written ISO strings without fractional seconds
+    /// (e.g. info@puttingedge.com / 2026-12-04T16:30:00Z) must still load.
+    /// </summary>
+    [DynamoDBProperty(typeof(FlexibleIsoDateTimeConverter))]
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 }
 

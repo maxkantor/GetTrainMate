@@ -883,6 +883,22 @@ public class PartnerOutreachTests
     }
 
     [Fact]
+    public void Flexible_iso_datetime_converter_accepts_admin_written_suppression_created_at()
+    {
+        // Live bad row (Dec 4 Putt In Glow / info@puttingedge.com): CreatedAt without fractional seconds
+        // used to throw and 500 GET /prospects + detail via AttachWhyNotSentAsync / WhyNotSentAsync.
+        var converter = new FlexibleIsoDateTimeConverter();
+        var entry = new Amazon.DynamoDBv2.DocumentModel.Primitive("2026-12-04T16:30:00Z");
+        var dt = Assert.IsType<DateTime>(converter.FromEntry(entry));
+        Assert.Equal(DateTimeKind.Utc, dt.Kind);
+        Assert.Equal(new DateTime(2026, 12, 4, 16, 30, 0, DateTimeKind.Utc), dt);
+
+        var withMs = Assert.IsType<DateTime>(
+            converter.FromEntry(new Amazon.DynamoDBv2.DocumentModel.Primitive("2026-12-04T16:30:00.123Z")));
+        Assert.Equal(new DateTime(2026, 12, 4, 16, 30, 0, 123, DateTimeKind.Utc), withMs);
+    }
+
+    [Fact]
     public void Dry_run_blocks_before_ses()
     {
         var ctx = BaseSendContext();
