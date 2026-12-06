@@ -181,6 +181,19 @@
       "config_set": null,
       "approval_ref": "Max Dec 6 2026 consolidated commercial approvals \u2014 A4 PITFIT APPROVED",
       "run_url": "https://github.com/maxkantor/GetTrainMate/actions/runs/47680338157"
+    },
+    {
+      "sent_at_utc": "2026-12-06T17:39:12Z",
+      "business": "hybridraceworkouts",
+      "from": "admin@hybridraceworkouts.com",
+      "reply_to": "admin@hybridraceworkouts.com",
+      "to": "adrian@hybrdfoundry.com",
+      "subject": "Race-paced workouts your HYROX athletes can use between sessions",
+      "fingerprint": "591d8436c19de4b761ddaf9431a01288f12d6bb081c14de77eea11c6476e5070",
+      "message_id": "010001a24c7036a7-6c26ea24-d6cd-491f-922b-34b0fd1a4d7a-000000",
+      "config_set": null,
+      "approval_ref": "Max Dec 6 2026 consolidated commercial approvals \u2014 A5 Adrian Kimber APPROVED",
+      "run_url": "https://github.com/maxkantor/GetTrainMate/actions/runs/47680375010"
     }
   ]
 }
