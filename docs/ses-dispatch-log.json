@@ -168,6 +168,19 @@
       "config_set": null,
       "approval_ref": "Max Dec 6 2026 consolidated commercial approvals \u2014 A3 Hunger in the Wild APPROVED",
       "run_url": "https://github.com/maxkantor/GetTrainMate/actions/runs/47680297605"
+    },
+    {
+      "sent_at_utc": "2026-12-06T17:38:49Z",
+      "business": "hybridraceworkouts",
+      "from": "admin@hybridraceworkouts.com",
+      "reply_to": "admin@hybridraceworkouts.com",
+      "to": "support@pitfitworkout.com",
+      "subject": "Free race-paced workout card for PITFIT's HYROX crew",
+      "fingerprint": "618f3207bf2237627de65f0a76153a90fd6c0e06747d8eefddc351c45d53444b",
+      "message_id": "010001a24c6fdefd-852032a9-f0be-4a64-bd38-a84f80b7cce4-000000",
+      "config_set": null,
+      "approval_ref": "Max Dec 6 2026 consolidated commercial approvals \u2014 A4 PITFIT APPROVED",
+      "run_url": "https://github.com/maxkantor/GetTrainMate/actions/runs/47680338157"
     }
   ]
 }
