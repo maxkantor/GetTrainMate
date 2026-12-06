@@ -155,6 +155,19 @@
       "config_set": "luckynumberslab-marketing",
       "approval_ref": "Max 2026-11-26 final directive section 8: reactivation to 4 paying customers approved",
       "run_url": "https://github.com/maxkantor/GetTrainMate/actions/runs/45859569590"
+    },
+    {
+      "sent_at_utc": "2026-12-06T17:38:24Z",
+      "business": "hybridraceworkouts",
+      "from": "admin@hybridraceworkouts.com",
+      "reply_to": "admin@hybridraceworkouts.com",
+      "to": "info@hungerinthewild.com",
+      "subject": "A free race-paced workout card for your HYROX classes \u2014 Hunger in the Wild",
+      "fingerprint": "45eb53f298e0c0ff52412b1a68283602f9240b638c9474cfe185d92b8a81c4b6",
+      "message_id": "010001a24c6f79d1-a35e2f44-e17a-42c1-83f9-d726e6b74352-000000",
+      "config_set": null,
+      "approval_ref": "Max Dec 6 2026 consolidated commercial approvals \u2014 A3 Hunger in the Wild APPROVED",
+      "run_url": "https://github.com/maxkantor/GetTrainMate/actions/runs/47680297605"
     }
   ]
 }
