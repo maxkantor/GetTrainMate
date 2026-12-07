@@ -1,0 +1,29 @@
+﻿{
+    "Policies": {
+        "PasswordPolicy": {
+            "MinimumLength": 8,
+            "RequireUppercase": true,
+            "RequireLowercase": true,
+            "RequireNumbers": true,
+            "RequireSymbols": true,
+            "TemporaryPasswordValidityDays": 7
+        },
+        "SignInPolicy": {
+            "AllowedFirstAuthFactors": [
+                "PASSWORD"
+            ]
+        }
+    },
+    "AutoVerifiedAttributes": [
+        "email",
+        "phone_number"
+    ],
+    "UsernameAttributes": null,
+    "VerificationMessageTemplate": {
+        "DefaultEmailOption": "CONFIRM_WITH_CODE"
+    },
+    "EmailConfiguration": {
+        "EmailSendingAccount": "COGNITO_DEFAULT"
+    },
+    "Schema": null
+}
