@@ -1,0 +1,18 @@
+{
+  "description": "Single source of truth for classifying signup traffic_type='test' vs 'external'. Shared by apps/web and scripts/growth.",
+  "plusTagPattern": "\\+test(?:[^@]*)$",
+  "allowlistedEmails": [
+    "gtmproof62142745@euploading.com",
+    "signup-proof-20261207a@mailinator.com"
+  ],
+  "allowlistedDomains": [
+    "mailinator.com",
+    "euploading.com"
+  ],
+  "allowlistedPrefixes": [
+    "gtmproof",
+    "signup-proof-",
+    "signup-repro-",
+    "signup-pass-retest-"
+  ]
+}

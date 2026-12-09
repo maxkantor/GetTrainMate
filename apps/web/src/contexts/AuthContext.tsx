@@ -28,6 +28,7 @@ interface AuthContextType {
 export type SignupResult = {
   success: boolean;
   error?: string;
+  errorName?: string;
   username?: string;
   /** Cognito username for resendSignUpCode when email is already registered but unconfirmed */
   resendUsername?: string;
@@ -252,11 +253,12 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
       if (errName === 'InvalidPasswordException' || /Password did not conform with policy/i.test(raw)) {
         return {
           success: false,
+          errorName: errName || 'InvalidPasswordException',
           error:
             'Password must be at least 8 characters and include uppercase, lowercase, a number, and a symbol.',
         };
       }
-      return { success: false, error: raw };
+      return { success: false, errorName: errName || undefined, error: raw };
     } finally {
       setIsLoading(false);
     }

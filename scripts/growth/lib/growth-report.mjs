@@ -12,6 +12,7 @@ import {
   ownerActionRequiresMax,
   ownerActionSummary
 } from './owner-actions.mjs';
+import { formatErrorsByCodeLine } from './signup-funnel.mjs';
 
 /** Classify owned-social blockers for reports — auth vs media vs publish API. */
 export function classifyOwnedSocialBlocker(blocker) {
@@ -409,11 +410,16 @@ export function computeBusinessScoreboard(snapshot, md) {
     qualifiedVisitorUnit = 'sessions_fallback';
   }
 
-  const signups = board7.completed_signups?.available
-    ? Number(board7.completed_signups.value ?? 0)
-    : board7.signup_starts?.available
-      ? Number(board7.signup_starts.value ?? 0)
-      : 0;
+  const signupFunnel7 = snapshot?.signupFunnel || snapshot?.windows?.['7d']?.signupFunnel || null;
+  // Headline signup count = external only when signup funnel discrimination is available.
+  const signups =
+    signupFunnel7?.status === 'ok'
+      ? Number(signupFunnel7.externalSignupCount ?? 0)
+      : board7.completed_signups?.available
+        ? Number(board7.completed_signups.value ?? 0)
+        : board7.signup_starts?.available
+          ? Number(board7.signup_starts.value ?? 0)
+          : 0;
 
   const completedProfiles = board7.completed_profiles?.available
     ? Number(board7.completed_profiles.value ?? 0)
@@ -928,6 +934,35 @@ export function composeGrowthEmailBody({
   t.push(
     `Pricing views 7d / 30d: ${formatCellLabeled(board7.pricing_views)} / ${formatCellLabeled(board30.pricing_views)}`
   );
+  const sf = snapshot?.signupFunnel || snapshot?.windows?.['7d']?.signupFunnel || null;
+  if (sf?.status === 'ok') {
+    const extList =
+      sf.externalSignups?.length
+        ? sf.externalSignups
+            .map((s) => `${s.timestampEt} (${s.entrySource}, ${s.deviceClass})`)
+            .join('; ')
+        : 'None';
+    const testList =
+      sf.testSignups?.length
+        ? sf.testSignups
+            .map((s) => `${s.timestampEt} (${s.entrySource}, ${s.deviceClass})`)
+            .join('; ')
+        : 'None';
+    t.push('');
+    t.push('SIGNUP FUNNEL (7 DAYS)');
+    t.push('----------------------');
+    t.push(`Qualified visitors:         ${sb.qualifiedVisitors}`);
+    t.push(`Signup page views (/signup): ${sf.signupPageViews}`);
+    t.push(
+      `signup_start:               ${sf.signupStart?.total ?? 0} (external: ${sf.signupStart?.external ?? 0}, test: ${sf.signupStart?.test ?? 0})`
+    );
+    t.push(
+      `signup_submit_attempt:      ${sf.signupSubmitAttempt?.total ?? 0} (external: ${sf.signupSubmitAttempt?.external ?? 0}, test: ${sf.signupSubmitAttempt?.test ?? 0})`
+    );
+    t.push(`Errors by error_code:       ${formatErrorsByCodeLine(sf.errorsByCode)}`);
+    t.push(`External signups (headline): ${sf.externalSignupCount} — ${extList}`);
+    t.push(`Test signups (excluded):    ${sf.testSignupCount} — ${testList}`);
+  }
   t.push('');
   t.push(
     freshness.stale
@@ -1491,6 +1526,41 @@ export function composeGrowthEmailBody({
           </div>
         </td></tr>
       </table>
+      ${(() => {
+        const sf = snapshot?.signupFunnel || snapshot?.windows?.['7d']?.signupFunnel || null;
+        if (sf?.status !== 'ok') return '';
+        const extList = sf.externalSignups?.length
+          ? sf.externalSignups
+              .map((s) => `${s.timestampEt} (${s.entrySource}, ${s.deviceClass})`)
+              .join('; ')
+          : 'None';
+        const testList = sf.testSignups?.length
+          ? sf.testSignups
+              .map((s) => `${s.timestampEt} (${s.entrySource}, ${s.deviceClass})`)
+              .join('; ')
+          : 'None';
+        return `<h2 style="${H2}">Signup Funnel (7 Days)</h2>${kvTable([
+          { label: 'Qualified visitors', value: String(sb.qualifiedVisitors) },
+          { label: 'Signup page views (/signup)', value: String(sf.signupPageViews) },
+          {
+            label: 'signup_start',
+            value: `${sf.signupStart?.total ?? 0} (external: ${sf.signupStart?.external ?? 0}, test: ${sf.signupStart?.test ?? 0})`
+          },
+          {
+            label: 'signup_submit_attempt',
+            value: `${sf.signupSubmitAttempt?.total ?? 0} (external: ${sf.signupSubmitAttempt?.external ?? 0}, test: ${sf.signupSubmitAttempt?.test ?? 0})`
+          },
+          { label: 'Errors by error_code', value: formatErrorsByCodeLine(sf.errorsByCode) },
+          {
+            label: 'External signups (headline)',
+            value: `${sf.externalSignupCount} — ${extList}`
+          },
+          {
+            label: 'Test signups (excluded from headline)',
+            value: `${sf.testSignupCount} — ${testList}`
+          }
+        ])}`;
+      })()}
       <h2 style="${H2}">GetTrainMate Partner Outreach</h2>
       ${
         partnerCrmOk

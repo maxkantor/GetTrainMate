@@ -10,6 +10,11 @@
 /** Events requested from GA4 Data API (deduped). */
 export const GA4_FUNNEL_EVENT_NAMES = [
   'landing_page_view',
+  'signup_view',
+  'signup_start',
+  'signup_submit_attempt',
+  'signup_submit_error',
+  'signup_success',
   'signup_started',
   'signup_completed',
   'sign_up',

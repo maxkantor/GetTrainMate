@@ -239,7 +239,7 @@ export const AppHeader: React.FC = () => {
                 <RouterLink to="/login" className={styles.loginBtn}>
                   {t('header.login')}
                 </RouterLink>
-                <RouterLink to="/signup" className={styles.signupBtn}>
+                <RouterLink to="/signup" state={{ entrySource: 'header' }} className={styles.signupBtn}>
                   {t('header.signup')}
                 </RouterLink>
               </div>
@@ -247,6 +247,7 @@ export const AppHeader: React.FC = () => {
 
             <RouterLink
               to="/signup"
+              state={{ entrySource: 'header' }}
               className={styles.mobileSignupBar}
               onClick={() => setMobileOpen(false)}
             >
@@ -537,7 +538,7 @@ export const AppHeader: React.FC = () => {
                   <RouterLink to="/login" className={styles.mobileLink} onClick={() => setMobileOpen(false)}>
                     {t('header.login')}
                   </RouterLink>
-                  <RouterLink to="/signup" className={styles.mobileSignup} onClick={() => setMobileOpen(false)}>
+                  <RouterLink to="/signup" state={{ entrySource: 'header' }} className={styles.mobileSignup} onClick={() => setMobileOpen(false)}>
                     {t('header.signup')}
                   </RouterLink>
                 </>

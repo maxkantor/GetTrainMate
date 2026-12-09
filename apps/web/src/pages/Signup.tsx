@@ -1,5 +1,5 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { useNavigate, Link, useSearchParams, Navigate } from 'react-router-dom';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { useNavigate, Link, useSearchParams, useLocation, Navigate } from 'react-router-dom';
 import {
   Box,
   Button,
@@ -17,6 +17,14 @@ import { useI18n } from '@/hooks/useI18n';
 import { useAuthContext } from '@/hooks/useAuthContext';
 import { PageShell } from '@/components/layout/PageShell';
 import { trackEvent, trackSignUp } from '@/utils/analytics';
+import {
+  buildSignupEventParams,
+  classifySignupErrorCode,
+  classifyTrafficType,
+  hasFiredSignupStartInSession,
+  markSignupStartFiredInSession,
+  resolveSignupEntrySource,
+} from '@/utils/signupFunnelAnalytics';
 import { savePendingSignup } from '@/utils/pendingSignupStorage';
 import {
   captureAcquisitionFromSearch,
@@ -34,6 +42,7 @@ const HAS_SYMBOL = /[^A-Za-z0-9]/;
 
 export const SignupPage: React.FC = () => {
   const navigate = useNavigate();
+  const location = useLocation();
   const [searchParams] = useSearchParams();
   const { t } = useI18n();
 
@@ -65,12 +74,57 @@ export const SignupPage: React.FC = () => {
   const startedRef = useRef(false);
   const completedRef = useRef(false);
   const viewTrackedRef = useRef(false);
+  const signupStartFiredRef = useRef(hasFiredSignupStartInSession());
+  const emailTouchedRef = useRef(false);
+  const emailLatestRef = useRef('');
+  const signupStartTimerRef = useRef<number | null>(null);
 
   const src = searchParams.get('src') || undefined;
   const metro = searchParams.get('metro') || undefined;
   const modeParam = (searchParams.get('mode') || '').toUpperCase();
   const mode =
     modeParam === 'TRAIN' || modeParam === 'VIBE' || modeParam === 'DATE' ? modeParam : undefined;
+  const entrySource = resolveSignupEntrySource({
+    searchParams,
+    routerState: location.state,
+  });
+
+  const emitSignupStartOnce = useCallback(
+    (currentEmail: string) => {
+      if (signupStartFiredRef.current || hasFiredSignupStartInSession()) return;
+      if (signupStartTimerRef.current !== null) {
+        window.clearTimeout(signupStartTimerRef.current);
+        signupStartTimerRef.current = null;
+      }
+      signupStartFiredRef.current = true;
+      markSignupStartFiredInSession();
+      trackEvent(
+        'signup_start',
+        buildSignupEventParams({
+          pagePath: location.pathname,
+          entrySource,
+          trafficType: classifyTrafficType(currentEmail),
+        })
+      );
+    },
+    [entrySource, location.pathname]
+  );
+
+  useEffect(() => {
+    emailLatestRef.current = email;
+  }, [email]);
+
+  useEffect(() => {
+    return () => {
+      if (signupStartTimerRef.current !== null) {
+        window.clearTimeout(signupStartTimerRef.current);
+        signupStartTimerRef.current = null;
+      }
+      if (emailTouchedRef.current && !signupStartFiredRef.current) {
+        emitSignupStartOnce(emailLatestRef.current);
+      }
+    };
+  }, [emitSignupStartOnce]);
 
   const modeHeadline =
     mode === 'TRAIN'
@@ -122,7 +176,7 @@ export const SignupPage: React.FC = () => {
     setResendNotice(null);
   }, [email]);
 
-  const validateForm = () => {
+  const getValidationErrors = () => {
     const errors: typeof validationErrors = {};
 
     if (!name || name.trim().length < 2) {
@@ -148,7 +202,7 @@ export const SignupPage: React.FC = () => {
     }
 
     setValidationErrors(errors);
-    return Object.keys(errors).length === 0;
+    return errors;
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -158,7 +212,20 @@ export const SignupPage: React.FC = () => {
     setFailedRegistrationStatus(null);
     setResendNotice(null);
 
-    if (!validateForm()) {
+    emitSignupStartOnce(email);
+    const funnelParams = buildSignupEventParams({
+      pagePath: location.pathname,
+      entrySource,
+      trafficType: classifyTrafficType(email),
+    });
+    trackEvent('signup_submit_attempt', funnelParams);
+
+    const errors = getValidationErrors();
+    if (Object.keys(errors).length > 0) {
+      trackEvent('signup_submit_error', {
+        ...funnelParams,
+        error_code: classifySignupErrorCode({ validationErrors: errors }),
+      });
       trackEvent('signup_error', {
         source_page: '/signup',
         error_category: 'validation',
@@ -190,6 +257,7 @@ export const SignupPage: React.FC = () => {
       const result = await signup(email, password, name);
       if (result.success && result.username) {
         completedRef.current = true;
+        trackEvent('signup_success', funnelParams);
         trackEvent('signup_verification_sent', {
           source_page: '/signup',
           ...(mode ? { mode } : {}),
@@ -206,6 +274,14 @@ export const SignupPage: React.FC = () => {
         navigate('/verify-email', { state: { email: email.trim(), username: result.username } });
       } else if (!result.success) {
         const errorCategory = result.registrationStatus ?? 'signup_failed';
+        trackEvent('signup_submit_error', {
+          ...funnelParams,
+          error_code: classifySignupErrorCode({
+            cognitoErrorName: result.errorName,
+            registrationStatus: result.registrationStatus,
+            errorMessage: result.error,
+          }),
+        });
         trackEvent('signup_error', {
           source_page: '/signup',
           error_category: errorCategory,
@@ -221,6 +297,13 @@ export const SignupPage: React.FC = () => {
         if (result.registrationStatus) setFailedRegistrationStatus(result.registrationStatus);
       }
     } catch (err) {
+      trackEvent('signup_submit_error', {
+        ...funnelParams,
+        error_code: classifySignupErrorCode({
+          cognitoErrorName: err instanceof Error ? err.name : undefined,
+          errorMessage: err instanceof Error ? err.message : undefined,
+        }),
+      });
       trackEvent('signup_error', {
         source_page: '/signup',
         error_category: 'exception',
@@ -351,7 +434,26 @@ export const SignupPage: React.FC = () => {
               label={t('auth.email')}
               type="email"
               value={email}
-              onChange={(e) => setEmail(e.target.value)}
+              onFocus={() => {
+                emailTouchedRef.current = true;
+                if (email.trim()) emitSignupStartOnce(email);
+              }}
+              onChange={(e) => {
+                const next = e.target.value;
+                emailTouchedRef.current = true;
+                setEmail(next);
+                if (!signupStartFiredRef.current && !hasFiredSignupStartInSession()) {
+                  if (signupStartTimerRef.current !== null) {
+                    window.clearTimeout(signupStartTimerRef.current);
+                  }
+                  signupStartTimerRef.current = window.setTimeout(() => {
+                    emitSignupStartOnce(next);
+                  }, 450);
+                }
+              }}
+              onBlur={() => {
+                if (emailTouchedRef.current) emitSignupStartOnce(email);
+              }}
               error={!!validationErrors.email}
               helperText={validationErrors.email}
               disabled={isLoading}
@@ -364,7 +466,11 @@ export const SignupPage: React.FC = () => {
               label={t('auth.password')}
               type={showPassword ? 'text' : 'password'}
               value={password}
-              onChange={(e) => setPassword(e.target.value)}
+              onFocus={() => emitSignupStartOnce(email)}
+              onChange={(e) => {
+                setPassword(e.target.value);
+                emitSignupStartOnce(email);
+              }}
               error={!!validationErrors.password}
               helperText={validationErrors.password || PASSWORD_POLICY_HINT}
               disabled={isLoading}
