@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-11-25",
+  "updatedAt": "2026-12-09",
   "strategyLock": {
     "status": "REVIEWED",
     "startedEt": "2026-08-24",
@@ -286,6 +286,26 @@
       "customers": 0,
       "outcome": "PUBLISHED",
       "notes": "Wed rotation; Admin SES 010001a2130721bb-…; cold pod needed AWS CLI v2 + npm ignore-scripts deps before runner succeeded"
+    },
+    {
+      "date": "2026-12-09",
+      "channel": "owned_social",
+      "platform": "facebook+instagram",
+      "market": "international",
+      "mode": "DATE",
+      "language": "en",
+      "hook": "date-en-sf-bay",
+      "destination": "/signup",
+      "campaign": "owned-date-en-20261209",
+      "contentId": "date-en-sf-bay",
+      "facebookPostId": "1138684902641972_122145756548773778",
+      "instagramPostId": "17960305284331180",
+      "traffic": null,
+      "signups": 0,
+      "profiles": 0,
+      "customers": 0,
+      "outcome": "PUBLISHED",
+      "notes": "Weekday automation; Admin SES 010001a25b22e12f-cbf81f86-e2e3-4333-b73d-d9b5ccfb0241-000000; pod lacked aws + node_modules until runtime bootstrap"
     }
   ],
   "doNotRepeat": [
