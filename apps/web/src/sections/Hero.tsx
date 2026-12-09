@@ -99,6 +99,7 @@ export const Hero: React.FC = () => {
           <div className={styles.heroPremiumCtas}>
             <Link
               to={ctaPrimaryHref}
+              state={!isAuthenticated ? { entrySource: 'hero' } : undefined}
               className={styles.heroBtnPrimary}
               onClick={() => {
                 trackEvent('hero_cta_clicked', {

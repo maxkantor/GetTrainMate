@@ -26,6 +26,7 @@ import { reconcileSnapshot, applyReconciliationBlocks } from './lib/reconcile.mj
 import { fetchMetroDensity } from './lib/crm-metro.mjs';
 import { attributeExp001PaidConversions } from './lib/exp001-attribution.mjs';
 import { fetchPartnerOutreachSnapshot } from './lib/partner-outreach-crm.mjs';
+import { fetchSignupFunnel } from './lib/signup-funnel.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const MEASUREMENT_ID = 'G-C29M8NWNY4';
@@ -93,6 +94,7 @@ const report = {
   },
   windows: {},
   scoreboard: {},
+  signupFunnel: null,
   campaignAttribution: {},
   experimentAttribution: {},
   reconciliation: null,
@@ -384,6 +386,38 @@ for (const w of windows) {
         w.end,
         EXP001.path
       );
+      const signupPathReport = await fetchGa4Report(ga4Id, ga4Creds, {
+        dateRanges: [{ startDate: w.start, endDate: w.end }],
+        dimensions: [{ name: 'pagePath' }, { name: 'eventName' }],
+        metrics: [{ name: 'eventCount' }],
+        dimensionFilter: {
+          andGroup: {
+            expressions: [
+              {
+                filter: {
+                  fieldName: 'pagePath',
+                  stringFilter: { matchType: 'BEGINS_WITH', value: '/signup' }
+                }
+              },
+              {
+                filter: {
+                  fieldName: 'eventName',
+                  inListFilter: { values: ['page_view', 'signup_view'] }
+                }
+              }
+            ]
+          }
+        }
+      });
+      let ga4SignupPv = 0;
+      let ga4SignupViewEv = 0;
+      for (const row of signupPathReport?.rows ?? []) {
+        const ev = row.dimensionValues?.[1]?.value ?? '';
+        const cnt = Number(row.metricValues?.[0]?.value ?? 0);
+        if (ev === 'page_view') ga4SignupPv += cnt;
+        if (ev === 'signup_view') ga4SignupViewEv += cnt;
+      }
+      entry._ga4SignupPageViews = Math.max(ga4SignupPv, ga4SignupViewEv);
     } catch (e) {
       report.sources.ga4 = 'query_failed';
       report.notes.push(`GA4 ${w.label} failed: ${e instanceof Error ? e.message : e}`);
@@ -426,6 +460,26 @@ for (const w of windows) {
     entry.exp001 = summarizeExp001(entry._pathReport, w.label, entry.stripeNormalized);
   }
   delete entry._pathReport;
+
+  try {
+    entry.signupFunnel = await fetchSignupFunnel({
+      fromIso: `${w.start}T00:00:00.000Z`,
+      toIso: now.toISOString(),
+      ga4SignupPageViews: entry._ga4SignupPageViews ?? null,
+      ga4ByEvent: entry.ga4ByEvent
+    });
+  } catch (e) {
+    entry.signupFunnel = {
+      status: 'unavailable',
+      reason: e instanceof Error ? e.message : String(e),
+      configPath: 'apps/web/src/config/signupTestTraffic.json'
+    };
+    report.notes.push(`[${w.label}] signupFunnel fetch failed: ${entry.signupFunnel.reason}`);
+  }
+  delete entry._ga4SignupPageViews;
+  if (w.label === '7d') {
+    report.signupFunnel = entry.signupFunnel;
+  }
 
   report.windows[w.label] = entry;
   let board = buildScoreboardRow(entry.ga4Normalized, entry.stripeNormalized);
