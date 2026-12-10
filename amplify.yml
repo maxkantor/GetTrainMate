@@ -19,7 +19,7 @@ frontend:
         - npm ci --ignore-scripts
     build:
       commands:
-        - WORLD_CUP_SEO="${WORLD_CUP_SEO:-true}" VITE_WORLD_CUP_SEO="${WORLD_CUP_SEO:-true}" VITE_API_URL="${VITE_API_URL//us-cast-1/us-east-1}" npm run web:build
+        - WORLD_CUP_SEO="${WORLD_CUP_SEO:-false}" VITE_WORLD_CUP_SEO="${WORLD_CUP_SEO:-false}" VITE_API_URL="${VITE_API_URL//us-cast-1/us-east-1}" npm run web:build
   artifacts:
     baseDirectory: apps/web/dist
     files:
@@ -35,6 +35,26 @@ frontend:
 # 3) Prerendered marketing/WC routes → nested index.html
 # 4) Unknown URLs → 404.html (true 404 — not soft-404 homepage)
 customRules:
+  # Host canonicalization: 301 www → apex (all paths)
+  - source: 'https://www.gettrainmate.com'
+    target: 'https://gettrainmate.com'
+    status: '301'
+  - source: 'https://www.gettrainmate.com/<*>'
+    target: 'https://gettrainmate.com/<*>'
+    status: '301'
+  # Retired World Cup feature → permanent 301 to homepage (do not 404)
+  - source: '/world-cup'
+    target: '/'
+    status: '301'
+  - source: '/world-cup/<*>'
+    target: '/'
+    status: '301'
+  - source: '/events/world-cup-2026'
+    target: '/'
+    status: '301'
+  - source: '/events/world-cup-2026/<*>'
+    target: '/'
+    status: '301'
   # Owned-social short links → destination landings (query string preserved by Amplify)
   - source: '/go/t'
     target: '/workout-partner'
@@ -111,7 +131,7 @@ customRules:
     target: '/index.html'
     status: '200'
   - source: '/gear'
-    target: '/index.html'
+    target: '/gear/index.html'
     status: '200'
   # "How it works" is a landing-page section (#how-it-works); serve the SPA shell so the Router redirect runs instead of the 404.html rule.
   - source: '/how-it-works'
@@ -175,15 +195,6 @@ customRules:
     status: '200'
   - source: '/terms'
     target: '/terms/index.html'
-    status: '200'
-  - source: '/world-cup'
-    target: '/world-cup/index.html'
-    status: '200'
-  - source: '/events/world-cup-2026'
-    target: '/events/world-cup-2026/index.html'
-    status: '200'
-  - source: '/world-cup/team/<teamId>'
-    target: '/index.html'
     status: '200'
   # True 404 for everything else (not a soft-404 homepage)
   - source: '</^[^.]+$|\.(?!(css|gif|ico|jpg|jpeg|png|svg|js|mjs|map|json|txt|xml|html|webmanifest|woff|woff2|ttf|eot|mp4|webm|ogg|webp)$)([^.]+$)/>'

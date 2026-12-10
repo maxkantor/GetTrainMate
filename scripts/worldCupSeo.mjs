@@ -4,6 +4,6 @@
  * Product visibility (nav/hub) is separate — Admin feature flags / EventConfig.enabled.
  */
 export function isWorldCupSeoEnabled(env = process.env) {
-  const raw = (env.WORLD_CUP_SEO ?? env.VITE_WORLD_CUP_SEO ?? 'true').trim().toLowerCase();
-  return !(raw === '0' || raw === 'false' || raw === 'off' || raw === 'no');
+  const raw = (env.WORLD_CUP_SEO ?? env.VITE_WORLD_CUP_SEO ?? 'false').trim().toLowerCase();
+  return raw === '1' || raw === 'true' || raw === 'on' || raw === 'yes';
 }

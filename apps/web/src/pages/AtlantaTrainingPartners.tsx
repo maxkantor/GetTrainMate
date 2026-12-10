@@ -62,7 +62,7 @@ export const AtlantaTrainingPartnersPage: React.FC = () => {
           <Button component={RouterLink} to="/pricing" variant="outlined" size="large">
             See pricing
           </Button>
-          <Button component={RouterLink} to="/partners/atlanta" variant="outlined" size="large">
+          <Button component={RouterLink} to="/partners/us/atlanta" variant="outlined" size="large">
             Partner invites
           </Button>
         </Box>

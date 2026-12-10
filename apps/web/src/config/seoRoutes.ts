@@ -24,8 +24,8 @@ export type RouteSeo = {
 const BRAND = 'GetTrainMate';
 
 function isWorldCupPublicSeoEnabled(): boolean {
-  const raw = (import.meta.env.VITE_WORLD_CUP_SEO ?? 'true').trim().toLowerCase();
-  return !(raw === '0' || raw === 'false' || raw === 'off' || raw === 'no');
+  const raw = (import.meta.env.VITE_WORLD_CUP_SEO ?? 'false').trim().toLowerCase();
+  return raw === '1' || raw === 'true' || raw === 'on' || raw === 'yes';
 }
 
 const PUBLIC: Record<string, Omit<RouteSeo, 'canonicalPath'> & { canonicalPath?: string }> = {
@@ -126,6 +126,11 @@ const PUBLIC: Record<string, Omit<RouteSeo, 'canonicalPath'> & { canonicalPath?:
     description: 'Terms of use for the GetTrainMate service.',
     noindex: false,
   },
+  '/signup': {
+    title: `Sign up | ${BRAND}`,
+    description: 'Create your GetTrainMate account — TRAIN, VIBE, or DATE. Free to join.',
+    noindex: false,
+  },
   '/forgot-password': {
     title: `Reset Password | ${BRAND}`,
     description: 'Reset your GetTrainMate password using the verification code sent to your email.',
@@ -143,7 +148,7 @@ const PUBLIC: Record<string, Omit<RouteSeo, 'canonicalPath'> & { canonicalPath?:
   },
 };
 
-const AUTH_PATHS = new Set(['/login', '/signup', '/verify-email', '/admin/login']);
+const AUTH_PATHS = new Set(['/login', '/verify-email', '/admin/login']);
 
 function normalizePath(pathname: string): string {
   if (!pathname || pathname === '') return '/';

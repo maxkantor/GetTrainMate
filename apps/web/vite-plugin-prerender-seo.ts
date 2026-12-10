@@ -33,15 +33,6 @@ type PrerenderPage = {
  */
 const AUTH_PAGES: PrerenderPage[] = [
   {
-    canonicalPath: '/signup',
-    title: `Sign up | ${BRAND}`,
-    description: 'Create your GetTrainMate account — TRAIN, VIBE, or DATE. Free to join.',
-    ogTitle: `Sign up | ${BRAND}`,
-    ogDescription: 'Create your GetTrainMate account — TRAIN, VIBE, or DATE. Free to join.',
-    ogImagePath: '/images/og-image.jpg?v=2',
-    noindex: true,
-  },
-  {
     canonicalPath: '/login',
     title: `Log in | ${BRAND}`,
     description: 'Log in to your GetTrainMate account.',
@@ -153,16 +144,6 @@ const MARKETING_PAGES: PrerenderPage[] = [
     ogImagePath: '/images/og-image.jpg?v=2',
   },
   {
-    canonicalPath: '/partners/atlanta',
-    title: `Atlanta TRAIN Partner Invites | ${BRAND}`,
-    description:
-      'Unique Atlanta TRAIN partner invite links for run clubs, gyms, pickleball, and trainers. No fake density claims.',
-    ogTitle: `Atlanta TRAIN Partner Invites | ${BRAND}`,
-    ogDescription:
-      'Unique Atlanta TRAIN partner invite links for run clubs, gyms, pickleball, and trainers. No fake density claims.',
-    ogImagePath: '/images/og-image.jpg?v=2',
-  },
-  {
     canonicalPath: '/partners/us/atlanta',
     title: `Atlanta TRAIN Partner Invites | ${BRAND}`,
     description:
@@ -173,16 +154,6 @@ const MARKETING_PAGES: PrerenderPage[] = [
     ogImagePath: '/images/og-image.jpg?v=2',
   },
   {
-    canonicalPath: '/partners/atlanta/atl-track-club',
-    title: `Atlanta Track Club community invite | ${BRAND}`,
-    description:
-      'Join GetTrainMate with the Atlanta Track Club community invite. TRAIN mode, Atlanta metro.',
-    ogTitle: `Atlanta Track Club community invite | ${BRAND}`,
-    ogDescription:
-      'Join GetTrainMate with the Atlanta Track Club community invite. TRAIN mode, Atlanta metro.',
-    ogImagePath: '/images/og-image.jpg?v=2',
-  },
-  {
     canonicalPath: '/partners/us/atlanta/atl-track-club',
     title: `Atlanta Track Club community invite | ${BRAND}`,
     description:
@@ -190,14 +161,6 @@ const MARKETING_PAGES: PrerenderPage[] = [
     ogTitle: `Atlanta Track Club community invite | ${BRAND}`,
     ogDescription:
       'Join GetTrainMate with the Atlanta Track Club community invite. TRAIN mode, Atlanta metro.',
-    ogImagePath: '/images/og-image.jpg?v=2',
-  },
-  {
-    canonicalPath: '/partners/atlanta/atl-f3',
-    title: `F3 Atlanta community invite | ${BRAND}`,
-    description: 'Join GetTrainMate with the F3 Atlanta community invite. TRAIN mode, Atlanta metro.',
-    ogTitle: `F3 Atlanta community invite | ${BRAND}`,
-    ogDescription: 'Join GetTrainMate with the F3 Atlanta community invite. TRAIN mode, Atlanta metro.',
     ogImagePath: '/images/og-image.jpg?v=2',
   },
   {
@@ -237,6 +200,14 @@ const MARKETING_PAGES: PrerenderPage[] = [
     ogImagePath: '/images/og-image.jpg?v=2',
   },
   {
+    canonicalPath: '/gear',
+    title: `Gear & Equipment | ${BRAND}`,
+    description: 'Training gear and equipment ideas for runners, lifters, and outdoor athletes.',
+    ogTitle: `Gear & Equipment | ${BRAND}`,
+    ogDescription: 'Training gear and equipment ideas for runners, lifters, and outdoor athletes.',
+    ogImagePath: '/images/og-image.jpg?v=2',
+  },
+  {
     canonicalPath: '/platform',
     title: `Platform | ${BRAND}`,
     description: 'How GetTrainMate works — matching, credits, chat, events, and intent (Train/Vibe/Date).',
@@ -258,6 +229,14 @@ const MARKETING_PAGES: PrerenderPage[] = [
     description: 'Terms of use for the GetTrainMate service.',
     ogTitle: `Terms of Service | ${BRAND}`,
     ogDescription: 'Terms of use for the GetTrainMate service.',
+    ogImagePath: '/images/og-image.jpg?v=2',
+  },
+  {
+    canonicalPath: '/signup',
+    title: `Sign up | ${BRAND}`,
+    description: 'Create your GetTrainMate account — TRAIN, VIBE, or DATE. Free to join.',
+    ogTitle: `Sign up | ${BRAND}`,
+    ogDescription: 'Create your GetTrainMate account — TRAIN, VIBE, or DATE. Free to join.',
     ogImagePath: '/images/og-image.jpg?v=2',
   },
 ];
