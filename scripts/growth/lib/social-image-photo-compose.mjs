@@ -95,16 +95,16 @@ export function buildMinimalOverlaySvg({ width, height, concept }) {
     ? escapeXml(concept.imageSubheadline)
     : '';
 
-  const margin = 48;
-  const headlineSize = longHeadline ? 40 : lines.some((l) => l.length > 22) ? 44 : 50;
+  const margin = 44;
+  const headlineSize = longHeadline ? 34 : lines.some((l) => l.length > 22) ? 38 : 42;
   const lineGap = headlineSize + 8;
-  const blockBottom = 56;
+  const blockBottom = 50;
   const ctaY = height - blockBottom;
-  const urlY = height - 28;
-  const journeyY = ctaY - 50;
-  const supportY = journeyY - 44;
+  const urlY = height - 26;
+  const journeyY = ctaY - 40;
+  const supportY = journeyY - 36;
   // Keep a full text-line gap between headline and optional support.
-  const headlineBottomY = support ? supportY - 38 : journeyY - 36;
+  const headlineBottomY = support ? supportY - 30 : journeyY - 28;
   const line1Y = headlineBottomY - (lines.length - 1) * lineGap;
 
   let ctaRaw = String(concept.cta || 'FIND YOUR PEOPLE →').trim();
@@ -117,33 +117,33 @@ export function buildMinimalOverlaySvg({ width, height, concept }) {
   const lineEls = lines
     .map(
       (line, i) =>
-        `<text x="${margin}" y="${line1Y + i * lineGap}" fill="#FFFFFF" font-family="Arial, Helvetica, sans-serif" font-size="${headlineSize}" font-weight="900" letter-spacing="-0.6">${line}</text>`
+        `<text x="${margin}" y="${line1Y + i * lineGap}" fill="#FFFFFF" font-family="Arial, Helvetica, sans-serif" font-size="${headlineSize}" font-weight="800" letter-spacing="-0.4">${line}</text>`
     )
     .join('\n');
 
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">
     <defs>
       <linearGradient id="topShade" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0%" stop-color="#05060B" stop-opacity="0.38"/>
+        <stop offset="0%" stop-color="#05060B" stop-opacity="0.30"/>
         <stop offset="100%" stop-color="#05060B" stop-opacity="0"/>
       </linearGradient>
       <linearGradient id="bottomShade" x1="0" y1="0" x2="0" y2="1">
         <stop offset="0%" stop-color="#05060B" stop-opacity="0"/>
-        <stop offset="35%" stop-color="#05060B" stop-opacity="0.28"/>
-        <stop offset="100%" stop-color="#05060B" stop-opacity="0.78"/>
+        <stop offset="45%" stop-color="#05060B" stop-opacity="0.22"/>
+        <stop offset="100%" stop-color="#05060B" stop-opacity="0.72"/>
       </linearGradient>
     </defs>
 
-    <rect width="${width}" height="120" fill="url(#topShade)"/>
-    <rect y="${height * 0.55}" width="${width}" height="${height * 0.45}" fill="url(#bottomShade)"/>
+    <rect width="${width}" height="96" fill="url(#topShade)"/>
+    <rect y="${height * 0.62}" width="${width}" height="${height * 0.38}" fill="url(#bottomShade)"/>
 
-    <text x="${margin}" y="68" fill="#FFFFFF" font-family="Arial, Helvetica, sans-serif" font-size="26" font-weight="800">GetTrainMate</text>
+    <text x="${margin}" y="54" fill="rgba(255,255,255,0.92)" font-family="Arial, Helvetica, sans-serif" font-size="20" font-weight="700">GetTrainMate</text>
 
     ${lineEls}
-    ${support ? `<text x="${margin}" y="${supportY}" fill="rgba(255,255,255,0.88)" font-family="Arial, Helvetica, sans-serif" font-size="20" font-weight="600">${support}</text>` : ''}
-    ${journeySignature({ x: margin, y: journeyY, emphasize: mode, size: 22 })}
-    <text x="${margin}" y="${ctaY}" fill="#FFFFFF" font-family="Arial, Helvetica, sans-serif" font-size="20" font-weight="800" letter-spacing="1.1">${cta}</text>
-    <text x="${margin}" y="${urlY}" fill="rgba(255,255,255,0.78)" font-family="Arial, Helvetica, sans-serif" font-size="16" font-weight="700">gettrainmate.com</text>
+    ${support ? `<text x="${margin}" y="${supportY}" fill="rgba(255,255,255,0.88)" font-family="Arial, Helvetica, sans-serif" font-size="18" font-weight="600">${support}</text>` : ''}
+    ${journeySignature({ x: margin, y: journeyY, emphasize: mode, size: 18 })}
+    <text x="${margin}" y="${ctaY}" fill="#FFFFFF" font-family="Arial, Helvetica, sans-serif" font-size="17" font-weight="700" letter-spacing="0.9">${cta}</text>
+    <text x="${margin}" y="${urlY}" fill="rgba(255,255,255,0.78)" font-family="Arial, Helvetica, sans-serif" font-size="14" font-weight="600">gettrainmate.com</text>
   </svg>`;
 }
 
@@ -153,17 +153,30 @@ export async function composeSocialImageFromPhoto(
   { width = SOCIAL_IMAGE_WIDTH, height = SOCIAL_IMAGE_HEIGHT, sharpImpl } = {}
 ) {
   const sharp = sharpImpl || (await import('sharp')).default;
+  const cropPosition = concept?.cropPosition || 'attention';
+
+  if (concept?.skipOverlayForBrandedGraphic) {
+    const resized = await sharp(photoBuffer)
+      .rotate()
+      .resize(width, height, {
+        fit: 'contain',
+        background: { r: 10, g: 11, b: 18, alpha: 1 }
+      })
+      .jpeg({ quality: 90, mozjpeg: true })
+      .toBuffer();
+    return { buffer: resized, width, height };
+  }
 
   const photo = sharp(photoBuffer)
     .rotate()
-    .resize(width, height, { fit: 'cover', position: 'attention' })
+    .resize(width, height, { fit: 'cover', position: cropPosition })
     .modulate({ brightness: 1.04, saturation: 1.05 })
     .linear(1.03, -2);
 
   let logoComposite = null;
   if (fs.existsSync(LOGO_SVG)) {
-    const logoBuffer = await sharp(fs.readFileSync(LOGO_SVG)).resize(58, 58).png().toBuffer();
-    logoComposite = { input: logoBuffer, top: 28, left: width - 108 };
+    const logoBuffer = await sharp(fs.readFileSync(LOGO_SVG)).resize(40, 40).png().toBuffer();
+    logoComposite = { input: logoBuffer, top: 24, left: width - 84 };
   }
 
   const composites = [

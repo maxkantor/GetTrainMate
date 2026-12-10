@@ -1,0 +1,143 @@
+{
+  "version": "2026-12-10-v1",
+  "entries": [
+    {
+      "timestampUtc": "2026-12-10T15:32:29.537Z",
+      "model": "gpt-image-2.6-sunburst",
+      "size": "1024x1536",
+      "quality": "medium",
+      "mode": "TRAIN",
+      "contentId": "train-en-workout-partner",
+      "attempt": 1,
+      "costUsd": 0.03498,
+      "usage": {
+        "input_tokens": 204,
+        "input_tokens_details": {
+          "image_tokens": 0,
+          "text_tokens": 204
+        },
+        "output_tokens": 1132,
+        "output_tokens_details": {
+          "image_tokens": 1132,
+          "text_tokens": 0
+        },
+        "total_tokens": 1336
+      }
+    },
+    {
+      "timestampUtc": "2026-12-10T15:33:12.407Z",
+      "model": "gpt-image-2.6-sunburst",
+      "size": "1024x1536",
+      "quality": "medium",
+      "mode": "VIBE",
+      "contentId": "vibe-en-new-in-town",
+      "attempt": 1,
+      "costUsd": 0.03507,
+      "usage": {
+        "input_tokens": 222,
+        "input_tokens_details": {
+          "image_tokens": 0,
+          "text_tokens": 222
+        },
+        "output_tokens": 1132,
+        "output_tokens_details": {
+          "image_tokens": 1132,
+          "text_tokens": 0
+        },
+        "total_tokens": 1354
+      }
+    },
+    {
+      "timestampUtc": "2026-12-10T15:33:58.962Z",
+      "model": "gpt-image-2.6-sunburst",
+      "size": "1024x1536",
+      "quality": "medium",
+      "mode": "DATE",
+      "contentId": "date-en-active-singles",
+      "attempt": 1,
+      "costUsd": 0.03501,
+      "usage": {
+        "input_tokens": 209,
+        "input_tokens_details": {
+          "image_tokens": 0,
+          "text_tokens": 209
+        },
+        "output_tokens": 1132,
+        "output_tokens_details": {
+          "image_tokens": 1132,
+          "text_tokens": 0
+        },
+        "total_tokens": 1341
+      }
+    },
+    {
+      "timestampUtc": "2026-12-10T15:35:28.194Z",
+      "model": "gpt-image-2.6-sunburst",
+      "size": "1024x1536",
+      "quality": "medium",
+      "mode": "TRAIN",
+      "contentId": "train-en-workout-partner",
+      "attempt": 1,
+      "costUsd": 0.03498,
+      "usage": {
+        "input_tokens": 204,
+        "input_tokens_details": {
+          "image_tokens": 0,
+          "text_tokens": 204
+        },
+        "output_tokens": 1132,
+        "output_tokens_details": {
+          "image_tokens": 1132,
+          "text_tokens": 0
+        },
+        "total_tokens": 1336
+      }
+    },
+    {
+      "timestampUtc": "2026-12-10T15:36:10.998Z",
+      "model": "gpt-image-2.6-sunburst",
+      "size": "1024x1536",
+      "quality": "medium",
+      "mode": "VIBE",
+      "contentId": "vibe-en-new-in-town",
+      "attempt": 1,
+      "costUsd": 0.03507,
+      "usage": {
+        "input_tokens": 222,
+        "input_tokens_details": {
+          "image_tokens": 0,
+          "text_tokens": 222
+        },
+        "output_tokens": 1132,
+        "output_tokens_details": {
+          "image_tokens": 1132,
+          "text_tokens": 0
+        },
+        "total_tokens": 1354
+      }
+    },
+    {
+      "timestampUtc": "2026-12-10T15:36:50.363Z",
+      "model": "gpt-image-2.6-sunburst",
+      "size": "1024x1536",
+      "quality": "medium",
+      "mode": "DATE",
+      "contentId": "date-en-active-singles",
+      "attempt": 1,
+      "costUsd": 0.03501,
+      "usage": {
+        "input_tokens": 209,
+        "input_tokens_details": {
+          "image_tokens": 0,
+          "text_tokens": 209
+        },
+        "output_tokens": 1132,
+        "output_tokens_details": {
+          "image_tokens": 1132,
+          "text_tokens": 0
+        },
+        "total_tokens": 1341
+      }
+    }
+  ]
+}

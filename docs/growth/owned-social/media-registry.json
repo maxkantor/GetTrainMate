@@ -1,0 +1,390 @@
+{
+  "version": "2026-12-10-v1",
+  "updatedAtUtc": "2026-12-10T15:25:15.840Z",
+  "records": [
+    {
+      "recordId": "rejected-20261209-train",
+      "status": "rejected",
+      "isoDate": "20261209",
+      "mode": "TRAIN",
+      "channels": [],
+      "sourceIds": [
+        "stock-train-partner-coaching-gym",
+        "unsplash:photo-1571019614242-c5c5dee9f50b",
+        "photo-1571019614242-c5c5dee9f50b"
+      ],
+      "fingerprints": {
+        "sha256": "3f7067c8a9219565d9dcbbd4bc308f63359f53e8e3018fa3c1d1eecb35f12ed3",
+        "dhashFull": "89d78ecbeaeee483",
+        "dhashCore": "dbd79f8fcdf9496f",
+        "ahashCore": "e9ffc7c7641c2831",
+        "width": 1080,
+        "height": 1350
+      },
+      "reason": "rejected_by_owner_2026-12-10"
+    },
+    {
+      "recordId": "rejected-20261209-vibe",
+      "status": "rejected",
+      "isoDate": "20261209",
+      "mode": "VIBE",
+      "channels": [],
+      "sourceIds": [
+        "stock-vibe-pickleball-doubles-indoor",
+        "unsplash:photo-1761644658016-324918bc373c",
+        "photo-1761644658016-324918bc373c",
+        "train-pickleball-doubles"
+      ],
+      "fingerprints": {
+        "sha256": "d3260ad29e58f6ce8664363d361adc622e6f4847bbd8d85b98b3eee5cc57735c",
+        "dhashFull": "01c69ab1c372ba8e",
+        "dhashCore": "478eb0bb629283fb",
+        "ahashCore": "00004001fff9ffff",
+        "width": 1080,
+        "height": 1350
+      },
+      "reason": "rejected_by_owner_2026-12-10"
+    },
+    {
+      "recordId": "rejected-20261209-date",
+      "status": "rejected",
+      "isoDate": "20261209",
+      "mode": "DATE",
+      "channels": [],
+      "sourceIds": [
+        "stock-date-cycling-road-pair",
+        "unsplash:photo-1673889710449-9f52d8872ccd",
+        "photo-1673889710449-9f52d8872ccd",
+        "train-cycling-road-partners"
+      ],
+      "fingerprints": {
+        "sha256": "718452e9ba3267b8a7e16c35b5c7ccc6d09d9cc635bd202bb76c7127ef3288fa",
+        "dhashFull": "4b3b1a3e93102d91",
+        "dhashCore": "49393a392d4b111a",
+        "ahashCore": "fdfddf8f87800080",
+        "width": 1080,
+        "height": 1350
+      },
+      "reason": "rejected_by_owner_2026-12-10"
+    },
+    {
+      "recordId": "pub-20260916-approved-running",
+      "status": "published",
+      "creativeId": "pub-20260916-approved-running:20260916",
+      "isoDate": "20260916",
+      "mode": "DATE",
+      "channels": [
+        "facebook",
+        "instagram"
+      ],
+      "facebookPostId": "1138684902641972_122132729702773778",
+      "instagramPostId": "18114491755807118",
+      "sourceIds": [
+        "approved-running-recovery",
+        "journey-running-connection"
+      ],
+      "fingerprints": {
+        "sha256": "788132e097660499a23f3764e0c0002d0421676f15146efbbbd279c866e06f08",
+        "dhashFull": "8431331133331313",
+        "dhashCore": "363131305a72717b",
+        "ahashCore": "ff9fdcdc0c000000",
+        "width": 1080,
+        "height": 1350
+      }
+    },
+    {
+      "recordId": "pub-20260918-approved-pickleball",
+      "status": "published",
+      "creativeId": "pub-20260918-approved-pickleball:20260918",
+      "isoDate": "20260918",
+      "mode": "VIBE",
+      "channels": [
+        "facebook",
+        "instagram"
+      ],
+      "facebookPostId": "1138684902641972_122133031100773778",
+      "instagramPostId": "18130738210709243",
+      "sourceIds": [
+        "approved-pickleball-recovery",
+        "journey-pickleball-after-match"
+      ],
+      "fingerprints": {
+        "sha256": "9ad1a3339f99c591fea8c4a871ece74b60b19456d11d5f2de45a333d7747b71e",
+        "dhashFull": "98922032333333b2",
+        "dhashCore": "b231616633333373",
+        "ahashCore": "dff81c1f1d191900",
+        "width": 1080,
+        "height": 1350
+      }
+    },
+    {
+      "recordId": "pub-log-20260902-date-city-5",
+      "status": "published",
+      "creativeId": "date-ru-po-interesam:20260902",
+      "isoDate": "20260902",
+      "mode": "DATE",
+      "contentId": "date-ru-po-interesam",
+      "channels": [
+        "facebook"
+      ],
+      "facebookPostId": "1138684902641972_122130558764773778",
+      "instagramPostId": null,
+      "sourceIds": [
+        "date-city-5"
+      ],
+      "fingerprints": null
+    },
+    {
+      "recordId": "pub-log-20260904-vibe-restaurant-7",
+      "status": "published",
+      "creativeId": "vibe-es-planes-ciudad:20260904",
+      "isoDate": "20260904",
+      "mode": "VIBE",
+      "contentId": "vibe-es-planes-ciudad",
+      "channels": [
+        "facebook",
+        "instagram"
+      ],
+      "facebookPostId": "1138684902641972_122130872054773778",
+      "instagramPostId": "17892577764416457",
+      "sourceIds": [
+        "vibe-restaurant-7"
+      ],
+      "fingerprints": null
+    },
+    {
+      "recordId": "pub-log-20260906-vibe-rooftop-9",
+      "status": "published",
+      "creativeId": "vibe-es-planes-ciudad:20260906",
+      "isoDate": "20260906",
+      "mode": "VIBE",
+      "contentId": "vibe-es-planes-ciudad",
+      "channels": [
+        "facebook",
+        "instagram"
+      ],
+      "facebookPostId": "1138684902641972_122131232000773778",
+      "instagramPostId": "18101734378982512",
+      "sourceIds": [
+        "vibe-rooftop-9"
+      ],
+      "fingerprints": null
+    },
+    {
+      "recordId": "pub-log-20260906-vibe-cafe-3",
+      "status": "published",
+      "creativeId": "vibe-es-planes-ciudad:20260906",
+      "isoDate": "20260906",
+      "mode": "VIBE",
+      "contentId": "vibe-es-planes-ciudad",
+      "channels": [
+        "facebook",
+        "instagram"
+      ],
+      "facebookPostId": "1138684902641972_122131232450773778",
+      "instagramPostId": "18123264007667833",
+      "sourceIds": [
+        "vibe-cafe-3"
+      ],
+      "fingerprints": null
+    },
+    {
+      "recordId": "pub-log-20260906-vibe-brunch-4",
+      "status": "published",
+      "creativeId": "vibe-es-planes-ciudad:20260906",
+      "isoDate": "20260906",
+      "mode": "VIBE",
+      "contentId": "vibe-es-planes-ciudad",
+      "channels": [
+        "facebook",
+        "instagram"
+      ],
+      "facebookPostId": "1138684902641972_122131232816773778",
+      "instagramPostId": "18102852014192770",
+      "sourceIds": [
+        "vibe-brunch-4"
+      ],
+      "fingerprints": null
+    },
+    {
+      "recordId": "pub-log-20260906-vibe-social-smiles-9",
+      "status": "published",
+      "creativeId": "vibe-es-planes-ciudad:20260906",
+      "isoDate": "20260906",
+      "mode": "VIBE",
+      "contentId": "vibe-es-planes-ciudad",
+      "channels": [
+        "facebook",
+        "instagram"
+      ],
+      "facebookPostId": "1138684902641972_122131234388773778",
+      "instagramPostId": "18049056179610474",
+      "sourceIds": [
+        "vibe-social-smiles-9"
+      ],
+      "fingerprints": null
+    },
+    {
+      "recordId": "pub-log-20260907-train-gym-session-5",
+      "status": "published",
+      "creativeId": "train-es-socio-entrenamiento:20260907",
+      "isoDate": "20260907",
+      "mode": "TRAIN",
+      "contentId": "train-es-socio-entrenamiento",
+      "channels": [
+        "facebook",
+        "instagram"
+      ],
+      "facebookPostId": "1138684902641972_122131431830773778",
+      "instagramPostId": "18132206440634816",
+      "sourceIds": [
+        "train-gym-session-5"
+      ],
+      "fingerprints": null
+    },
+    {
+      "recordId": "pub-log-20260908-vibe-team-collab-5",
+      "status": "published",
+      "creativeId": "vibe-en-new-in-town:20260908",
+      "isoDate": "20260908",
+      "mode": "VIBE",
+      "contentId": "vibe-en-new-in-town",
+      "channels": [
+        "facebook",
+        "instagram"
+      ],
+      "facebookPostId": "1138684902641972_122131577156773778",
+      "instagramPostId": "18088831331669142",
+      "sourceIds": [
+        "vibe-team-collab-5"
+      ],
+      "fingerprints": null
+    },
+    {
+      "recordId": "pub-log-20260909-date-couple-daytime-laughter",
+      "status": "published",
+      "creativeId": "date-es-citas-actividad:20260909",
+      "isoDate": "20260909",
+      "mode": "DATE",
+      "contentId": "date-es-citas-actividad",
+      "channels": [
+        "facebook",
+        "instagram"
+      ],
+      "facebookPostId": "1138684902641972_122131767422773778",
+      "instagramPostId": "18102762242361610",
+      "sourceIds": [
+        "date-couple-daytime-laughter"
+      ],
+      "fingerprints": null
+    },
+    {
+      "recordId": "pub-log-20260911-vibe-hiking-mountain-trail",
+      "status": "published",
+      "creativeId": "vibe-ru-kompaniya-v-gorode:20260911",
+      "isoDate": "20260911",
+      "mode": "VIBE",
+      "contentId": "vibe-ru-kompaniya-v-gorode",
+      "channels": [
+        "facebook",
+        "instagram"
+      ],
+      "facebookPostId": "1138684902641972_122132090864773778",
+      "instagramPostId": "17885770731618325",
+      "sourceIds": [
+        "vibe-hiking-mountain-trail"
+      ],
+      "fingerprints": null
+    },
+    {
+      "recordId": "pub-log-20260912-date-couple-laughing-close",
+      "status": "published",
+      "creativeId": "date-en-active-singles:20260912",
+      "isoDate": "20260912",
+      "mode": "DATE",
+      "contentId": "date-en-active-singles",
+      "channels": [
+        "facebook",
+        "instagram"
+      ],
+      "facebookPostId": "1138684902641972_122132221550773778",
+      "instagramPostId": "18621356827051411",
+      "sourceIds": [
+        "date-couple-laughing-close"
+      ],
+      "fingerprints": null
+    },
+    {
+      "recordId": "pub-log-20260913-vibe-friends-rooftop-sunset",
+      "status": "published",
+      "creativeId": "vibe-en-new-in-town:20260913",
+      "isoDate": "20260913",
+      "mode": "VIBE",
+      "contentId": "vibe-en-new-in-town",
+      "channels": [
+        "facebook",
+        "instagram"
+      ],
+      "facebookPostId": "1138684902641972_122132349620773778",
+      "instagramPostId": "18009955139764813",
+      "sourceIds": [
+        "vibe-friends-rooftop-sunset"
+      ],
+      "fingerprints": null
+    },
+    {
+      "recordId": "pub-log-20260915-vibe-friends-patio-dining",
+      "status": "published",
+      "creativeId": "vibe-en-new-in-town:20260915",
+      "isoDate": "20260915",
+      "mode": "VIBE",
+      "contentId": "vibe-en-new-in-town",
+      "channels": [
+        "facebook",
+        "instagram"
+      ],
+      "facebookPostId": "1138684902641972_122132607776773778",
+      "instagramPostId": "17901012582583679",
+      "sourceIds": [
+        "vibe-friends-patio-dining"
+      ],
+      "fingerprints": null
+    },
+    {
+      "recordId": "pub-log-20260915-approved-journey-candidate-2",
+      "status": "published",
+      "creativeId": "vibe-en-new-in-town:20260915",
+      "isoDate": "20260915",
+      "mode": "VIBE",
+      "contentId": "vibe-en-new-in-town",
+      "channels": [
+        "facebook",
+        "instagram"
+      ],
+      "facebookPostId": "1138684902641972_122132618966773778",
+      "instagramPostId": "18121220332913297",
+      "sourceIds": [
+        "approved-journey-candidate-2"
+      ],
+      "fingerprints": null
+    },
+    {
+      "recordId": "pub-log-20260918-approved-soccer-recovery",
+      "status": "published",
+      "creativeId": "vibe-en-new-in-town:20260918",
+      "isoDate": "20260918",
+      "mode": "VIBE",
+      "contentId": "vibe-en-new-in-town",
+      "channels": [
+        "facebook",
+        "instagram"
+      ],
+      "facebookPostId": "1138684902641972_122133054614773778",
+      "instagramPostId": "18077186090378096",
+      "sourceIds": [
+        "approved-soccer-recovery"
+      ],
+      "fingerprints": null
+    }
+  ]
+}

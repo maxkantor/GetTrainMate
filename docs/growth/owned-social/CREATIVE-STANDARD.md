@@ -73,15 +73,14 @@ and S3 `social/generated/` are retained for **7 days**. Every production
 publish run purges older generated assets. Approved baseline/reference
 assets under `docs/growth/owned-social/approved/` are permanent and excluded.
 
-## Photography quality (permanent)
+## Photography quality & sourcing order (2026-12-09 zero-spend update)
 
-**Default provider: Bedrock Stable Diffusion 3.5 Large** — generate a **new** photograph every day.
-(`SOCIAL_IMAGE_BEDROCK_MODEL_ID` can override to Ultra / Core.)
+**Default daily provider: `curated` ($0 incremental image spend)** via `docs/growth/owned-social/asset-pool.json`:
+1. **Approved photos we own** (`owned`)
+2. **Verified commercial-use free photos** (`verified_free_stock` — candid action shots showing actual sports/activities across varied settings & framing)
+3. **Approved GetTrainMate app screenshot or branded graphic** (`approved_fallback`)
+4. **Skip and log reason** when no suitable unused asset or fallback is available
 
-The image must look like a real camera photo (natural skin, candid moment, documentary sports photography), not AI art, CGI, or plastic advertising renders.
-
-- Do **not** recycle evergreen prior publishes when generation fails — fail closed instead  
-- Do **not** use Unsplash stock rotation for daily production (`SOCIAL_IMAGE_PROVIDER=stock` is diagnostics only)  
-- `--image-file` is manual recovery only, never the daily default  
-
-Hard-reject railroad tracks, clipboard coaching, climbing AI heroes, near-duplicate waterfront couple scenes vs recent posts, and any creative that looks obviously AI-generated.
+- Track every published `assetId`, legacy `stockPhotoId`, and `cropSignature` in `docs/growth/owned-social/published-log.json` to prevent repeats and near-identical crops.
+- Keep text overlays short and specific to the post; captions must never imply that people in stock photos are GetTrainMate users or couples matched by the app.
+- Bedrock image generation (`SOCIAL_IMAGE_PROVIDER=bedrock`) is **not** used by the daily scheduled job; it remains available only when explicitly enabled. (`--image-file` remains available for manual overrides.)

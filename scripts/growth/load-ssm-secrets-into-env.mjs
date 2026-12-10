@@ -37,7 +37,12 @@ const MAP = [
   ['INSTAGRAM_GRAPH_ACCESS_TOKEN', ['/gettrainmate/growth/instagram-graph-access-token'], true],
   ['INSTAGRAM_BUSINESS_ACCOUNT_ID', ['/gettrainmate/growth/instagram-business-account-id'], false],
   ['META_APP_ID', ['/gettrainmate/growth/meta-app-id'], false],
-  ['META_APP_SECRET', ['/gettrainmate/growth/meta-app-secret'], true]
+  ['META_APP_SECRET', ['/gettrainmate/growth/meta-app-secret'], true],
+  ['OPENAI_API_KEY', ['/gettrainmate/growth/openai-api-key'], true],
+  ['OPENAI_IMAGE_MODEL', ['/gettrainmate/growth/openai-image-model'], false],
+  ['OPENAI_IMAGE_QUALITY', ['/gettrainmate/growth/openai-image-quality'], false],
+  ['OPENAI_IMAGE_MONTHLY_CAP_USD', ['/gettrainmate/growth/openai-image-monthly-cap-usd'], false],
+  ['OPENAI_IMAGE_PER_RUN_CAP_USD', ['/gettrainmate/growth/openai-image-per-run-cap-usd'], false]
 ];
 
 export const GROWTH_SSM_MAP = MAP;

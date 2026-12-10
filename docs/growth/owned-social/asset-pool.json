@@ -1,0 +1,182 @@
+{
+  "version": "2026-12-09-visual-qa-v2",
+  "sourcingOrder": [
+    "owned",
+    "verified_free_stock",
+    "approved_fallback"
+  ],
+  "notes": "Visually verified zero-spend daily social media pool for GetTrainMate FB/IG. Every Tier 1/2 asset has been visually inspected in its exact 1080x1350 (4:5) crop against the TRAIN/VIBE/DATE visual standards. Alternate crops of the same sourcePhotoKey are blocked.",
+  "owned": [],
+  "verified_free_stock": [
+    {
+      "assetId": "stock-train-partner-coaching-gym",
+      "sourceTier": "verified_free_stock",
+      "provider": "unsplash",
+      "unsplashId": "photo-1571019614242-c5c5dee9f50b",
+      "sourcePhotoKey": "unsplash:photo-1571019614242-c5c5dee9f50b",
+      "legacyStockIds": [],
+      "sourceUrl": "https://unsplash.com/photos/c5c5dee9f50b",
+      "imageUrl": "https://images.unsplash.com/photo-1571019614242-c5c5dee9f50b?w=1080&h=1350&fit=crop&crop=faces,center&q=85&auto=format",
+      "license": "Unsplash License (free for commercial use, no attribution required)",
+      "licenseUrl": "https://unsplash.com/license",
+      "rightsVerifiedAt": "2026-12-09",
+      "approved": true,
+      "visuallyVerifiedCrop": true,
+      "subjectCount": 2,
+      "activityVisible": true,
+      "facesClear": true,
+      "modes": ["TRAIN"],
+      "sport": "gym",
+      "setting": "bright-gym-floor",
+      "framing": "medium-partner-drill",
+      "cropPosition": "center",
+      "scene": "two adults training together on a gym floor, one partner actively coaching the other through a core drill",
+      "shortHeadlineByMode": {
+        "TRAIN": "BETTER SETS WITH A PARTNER."
+      },
+      "captionByMode": {
+        "TRAIN": {
+          "en": "Training is easier to stick with when someone is in your corner for the next set. Find a workout partner near you on GetTrainMate.\n\n{{url}}",
+          "es": "Entrenar es más fácil cuando alguien te acompaña en cada serie. Encuentra un compañero de entreno cerca en GetTrainMate.\n\n{{url}}",
+          "ru": "Тренироваться проще, когда рядом есть напарник на следующий подход. Найдите партнёра по тренировкам в GetTrainMate.\n\n{{url}}"
+        }
+      }
+    },
+    {
+      "assetId": "stock-vibe-pickleball-doubles-indoor",
+      "sourceTier": "verified_free_stock",
+      "provider": "unsplash",
+      "unsplashId": "photo-1761644658016-324918bc373c",
+      "sourcePhotoKey": "unsplash:photo-1761644658016-324918bc373c",
+      "legacyStockIds": ["train-pickleball-doubles"],
+      "sourceUrl": "https://unsplash.com/photos/324918bc373c",
+      "imageUrl": "https://images.unsplash.com/photo-1761644658016-324918bc373c?w=1080&h=1350&fit=crop&crop=faces,center&q=85&auto=format",
+      "license": "Unsplash License (free for commercial use, no attribution required)",
+      "licenseUrl": "https://unsplash.com/license",
+      "rightsVerifiedAt": "2026-12-09",
+      "approved": true,
+      "visuallyVerifiedCrop": true,
+      "subjectCount": 4,
+      "activityVisible": true,
+      "facesClear": true,
+      "modes": ["VIBE"],
+      "sport": "pickleball",
+      "setting": "indoor-court",
+      "framing": "wide-court-doubles",
+      "cropPosition": "center",
+      "scene": "four adults playing a doubles pickleball rally across the net",
+      "shortHeadlineByMode": {
+        "VIBE": "NEED A FOURTH FOR DOUBLES?"
+      },
+      "captionByMode": {
+        "VIBE": {
+          "en": "A doubles pickleball rally is one of the easiest ways to meet active people in your city. Find local games and hangouts on GetTrainMate.\n\n{{url}}",
+          "es": "Un partido de dobles de pickleball es una de las formas más fáciles de conocer gente activa en tu ciudad. Encuentra planes locales en GetTrainMate.\n\n{{url}}",
+          "ru": "Парная игра в пиклбол — простой способ познакомиться с активными людьми в вашем городе. Ищите локальные игры в GetTrainMate.\n\n{{url}}"
+        }
+      }
+    },
+    {
+      "assetId": "stock-train-pickleball-pair-court",
+      "sourceTier": "verified_free_stock",
+      "provider": "unsplash",
+      "unsplashId": "photo-1761644518970-2ed0ab543e1b",
+      "sourcePhotoKey": "unsplash:photo-1761644518970-2ed0ab543e1b",
+      "legacyStockIds": ["train-pickleball-match"],
+      "sourceUrl": "https://unsplash.com/photos/2ed0ab543e1b",
+      "imageUrl": "https://images.unsplash.com/photo-1761644518970-2ed0ab543e1b?w=1080&h=1350&fit=crop&crop=faces,center&q=85&auto=format",
+      "license": "Unsplash License (free for commercial use, no attribution required)",
+      "licenseUrl": "https://unsplash.com/license",
+      "rightsVerifiedAt": "2026-12-09",
+      "approved": true,
+      "visuallyVerifiedCrop": true,
+      "subjectCount": 2,
+      "activityVisible": true,
+      "facesClear": true,
+      "modes": ["TRAIN"],
+      "sport": "pickleball",
+      "setting": "blue-pickleball-court",
+      "framing": "medium-court-pair",
+      "cropPosition": "center",
+      "scene": "two adults in athletic stance training and playing pickleball together on court",
+      "shortHeadlineByMode": {
+        "TRAIN": "FIND A COURT PARTNER."
+      },
+      "captionByMode": {
+        "TRAIN": {
+          "en": "Drills and court sessions are sharper when you have a reliable partner across the net or beside you. Find local players on GetTrainMate.\n\n{{url}}",
+          "es": "Las prácticas en cancha rinden más con un compañero constante. Encuentra jugadores locales en GetTrainMate.\n\n{{url}}",
+          "ru": "Тренировки на корте эффективнее с надёжным партнёром. Находите игроков рядом в GetTrainMate.\n\n{{url}}"
+        }
+      }
+    },
+    {
+      "assetId": "stock-date-cycling-road-pair",
+      "sourceTier": "verified_free_stock",
+      "provider": "unsplash",
+      "unsplashId": "photo-1673889710449-9f52d8872ccd",
+      "sourcePhotoKey": "unsplash:photo-1673889710449-9f52d8872ccd",
+      "legacyStockIds": ["train-cycling-road-partners"],
+      "sourceUrl": "https://unsplash.com/photos/9f52d8872ccd",
+      "imageUrl": "https://images.unsplash.com/photo-1673889710449-9f52d8872ccd?w=1080&h=1350&fit=crop&crop=faces,center&q=85&auto=format",
+      "license": "Unsplash License (free for commercial use, no attribution required)",
+      "licenseUrl": "https://unsplash.com/license",
+      "rightsVerifiedAt": "2026-12-09",
+      "approved": true,
+      "visuallyVerifiedCrop": true,
+      "subjectCount": 2,
+      "activityVisible": true,
+      "facesClear": true,
+      "modes": ["DATE"],
+      "sport": "cycling",
+      "setting": "sunny-paved-road",
+      "framing": "wide-cycling-pair",
+      "cropPosition": "center",
+      "scene": "two casually dressed adults riding bikes side-by-side on a sunny road",
+      "shortHeadlineByMode": {
+        "DATE": "SUNDAY BIKE RIDE. SEE WHAT CLICKS."
+      },
+      "captionByMode": {
+        "DATE": {
+          "en": "A sunny weekend bike ride is an easy, low-pressure way to spend time together. Meet active people near you on GetTrainMate.\n\n{{url}}",
+          "es": "Un paseo en bici el fin de semana es una forma natural y relajada de conocerse. Encuentra gente activa cerca en GetTrainMate.\n\n{{url}}",
+          "ru": "Велопрогулка в выходной — лёгкий и естественный способ провести время вместе. Знакомьтесь с активными людьми в GetTrainMate.\n\n{{url}}"
+        }
+      }
+    }
+  ],
+  "approved_fallback": [
+    {
+      "assetId": "fallback-gtm-branded-og-card",
+      "sourceTier": "approved_fallback",
+      "provider": "gettrainmate_brand",
+      "sourcePhotoKey": "owned:apps/web/public/images/og-image.jpg",
+      "kind": "branded_graphic",
+      "localPath": "apps/web/public/images/og-image.jpg",
+      "sourceUrl": "repo://apps/web/public/images/og-image.jpg",
+      "owner": "GetTrainMate",
+      "license": "Owned by GetTrainMate",
+      "rightsVerifiedAt": "2026-12-09",
+      "approved": true,
+      "visuallyVerifiedCrop": true,
+      "modes": ["TRAIN", "VIBE", "DATE"],
+      "sport": "branded_graphic",
+      "setting": "brand-card",
+      "framing": "branded-card",
+      "cropPosition": "center",
+      "skipOverlayForBrandedGraphic": true,
+      "scene": "GetTrainMate branded graphic: Train together. Meet real people. TRAIN • VIBE • DATE",
+      "captionByMode": {
+        "TRAIN": {
+          "en": "Looking for a training partner nearby? Match by sport, pace, and schedule on GetTrainMate.\n\n{{url}}"
+        },
+        "VIBE": {
+          "en": "Meet active people through local sports, group workouts, and weekend plans on GetTrainMate.\n\n{{url}}"
+        },
+        "DATE": {
+          "en": "Start with a shared activity instead of endless swiping. Meet active people nearby on GetTrainMate.\n\n{{url}}"
+        }
+      }
+    }
+  ]
+}

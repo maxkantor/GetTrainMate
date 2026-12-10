@@ -34,6 +34,17 @@ import {
 import { appendPublishedLog, readPublishedLog, recentlyUsedContentIds, recentPublishedLanguages } from './lib/owned-social-log.mjs';
 import { loadRecentImageHistory } from './lib/social-image-history.mjs';
 import { generateSocialImage } from './lib/social-image-generator.mjs';
+import {
+  assertCaptionDoesNotImplyPicturedUsers,
+  buildCaptionForSelectedAsset
+} from './lib/social-asset-pool.mjs';
+import { buildOpenAiCaption } from './lib/social-image-openai.mjs';
+import {
+  checkMediaDuplicate,
+  computeImageFingerprints,
+  loadMediaRegistry,
+  upsertMediaRegistryRecord
+} from './lib/social-media-registry.mjs';
 import { logSocialImageEvent } from './lib/social-image-logger.mjs';
 import { purgeOldSocialImages, SOCIAL_IMAGE_RETENTION_DAYS } from './lib/social-image-purge.mjs';
 import { buildSocialImageKey, uploadAndVerifySocialImageBuffer } from './lib/social-image-storage.mjs';
@@ -65,7 +76,8 @@ function parseArgs(argv) {
     imageHeadline: null,
     imageSport: null,
     imageStage: null,
-    imageScene: null
+    imageScene: null,
+    previewDir: null
   };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
@@ -79,6 +91,7 @@ function parseArgs(argv) {
     if (a === '--image-sport') out.imageSport = argv[++i] || null;
     if (a === '--image-stage') out.imageStage = argv[++i] || null;
     if (a === '--image-scene') out.imageScene = argv[++i] || null;
+    if (a === '--preview-dir') out.previewDir = argv[++i] || null;
   }
   return out;
 }
@@ -290,9 +303,10 @@ async function main() {
   };
   const facebookShortUrl = shortTrackedUrl({ network: 'facebook', ...trackingFields });
   const instagramUrl = shortTrackedUrl({ network: 'instagram', ...trackingFields });
-  // Facebook + Instagram: publish generated branded image as media (not website OG link preview).
-  const facebookCopy = renderFacebookCopy(item.facebook, facebookShortUrl);
-  const instagramCopy = renderInstagramCopy(item.instagram, instagramUrl, {
+  // Initial fallback copies; final captions are written AFTER image selection below
+  // so copy always describes what viewers actually see in the selected photo.
+  let facebookCopy = renderFacebookCopy(item.facebook, facebookShortUrl);
+  let instagramCopy = renderInstagramCopy(item.instagram, instagramUrl, {
     language: item.language
   });
 
@@ -377,6 +391,45 @@ async function main() {
       days: Number(process.env.SOCIAL_IMAGE_RETENTION_DAYS || SOCIAL_IMAGE_RETENTION_DAYS)
     });
   }
+  if (args.imageFile) {
+    const absImageFile = path.isAbsolute(args.imageFile)
+      ? args.imageFile
+      : path.join(process.cwd(), args.imageFile);
+    if (!fs.existsSync(absImageFile)) {
+      console.error(JSON.stringify({ ok: false, error: `image_file_not_found:${absImageFile}` }));
+      process.exit(2);
+    }
+    const rawBuf = fs.readFileSync(absImageFile);
+    const fileFingerprints = await computeImageFingerprints(rawBuf);
+    const creativeId = `${item.contentId}:${isoDate}`;
+    const dupCheck = checkMediaDuplicate(
+      {
+        fingerprints: fileFingerprints,
+        sourceIds: [path.basename(absImageFile, path.extname(absImageFile))],
+        creativeId,
+        isoDate
+      },
+      loadMediaRegistry()
+    );
+    if (dupCheck.duplicate) {
+      const skipReason = `duplicate_media_blocked:${dupCheck.matchType}:${dupCheck.matchedRecord?.recordId || dupCheck.matchedValue || 'history'}`;
+      console.log(
+        JSON.stringify(
+          {
+            ...baseReport,
+            ok: false,
+            skipped: true,
+            skipReason,
+            duplicateMatch: dupCheck
+          },
+          null,
+          2
+        )
+      );
+      process.exit(0);
+    }
+  }
+
   let socialImage;
   try {
     if (args.imageFile) {
@@ -449,12 +502,22 @@ async function main() {
         imageKey: key
       });
     } else {
+      const previewOutDir = args.dryRun
+        ? args.previewDir
+          ? path.isAbsolute(args.previewDir)
+            ? args.previewDir
+            : path.join(process.cwd(), args.previewDir)
+          : path.join(process.cwd(), 'docs/growth/owned-social/review', isoHyphen)
+        : null;
       socialImage = await generateSocialImage({
         catalogItem: item,
         isoDate,
         isoHyphen,
+        publishedLogEntries: log.entries || [],
         recentImageEntries,
         dryRun: args.dryRun,
+        outDir: previewOutDir,
+        fileNameId: args.dryRun ? item.mode.toLowerCase() : null,
         conceptOverrides: {
           language: item.language,
           copyPackage: item.copyPackage
@@ -470,6 +533,40 @@ async function main() {
       })
     );
     process.exit(2);
+  }
+
+  if (socialImage?.skipped) {
+    const skipReason = socialImage.skipReason || socialImage.error || 'no_approved_media_available';
+    baseReport.skipped = true;
+    baseReport.skipReason = skipReason;
+    baseReport.facebook.reason = skipReason;
+    baseReport.instagram.reason = skipReason;
+    baseReport.technicalDistributionResult = 'SKIPPED_NO_APPROVED_MEDIA';
+    baseReport.socialImage = {
+      mode: socialImage?.concept?.mode || item.mode,
+      provider: socialImage?.provider || 'curated',
+      fallback: false,
+      skipped: true,
+      skipReason
+    };
+    if (!args.dryRun) {
+      appendPublishedLog({
+        publishedAtUtc: now.toISOString(),
+        contentId: item.contentId,
+        mode: item.mode,
+        language: item.language,
+        status: 'skipped',
+        skipReason,
+        blocker: '',
+        imageHeadline: '',
+        visualConcept: '',
+        imageKey: '',
+        imageProvider: socialImage?.provider || 'curated',
+        imageFallback: false
+      });
+    }
+    console.log(JSON.stringify(baseReport, null, 2));
+    return;
   }
 
   if (!socialImage?.ok) {
@@ -506,6 +603,36 @@ async function main() {
     return;
   }
 
+  // Write caption AFTER selecting the image so it accurately describes the photo shown.
+  if (socialImage.selectedAsset) {
+    const assetCaptionTemplate = buildCaptionForSelectedAsset(socialImage.selectedAsset, {
+      mode: item.mode,
+      language: item.language,
+      fallbackTemplate: item.facebook
+    });
+    facebookCopy = renderFacebookCopy(assetCaptionTemplate, facebookShortUrl);
+    instagramCopy = renderInstagramCopy(assetCaptionTemplate, instagramUrl, {
+      language: item.language
+    });
+  } else if (socialImage.sourceTier === 'openai_gpt_image') {
+    const openaiCaptionTemplate = buildOpenAiCaption({
+      mode: item.mode,
+      sport: socialImage.sport || item.activity,
+      language: item.language
+    });
+    facebookCopy = renderFacebookCopy(openaiCaptionTemplate, facebookShortUrl);
+    instagramCopy = renderInstagramCopy(openaiCaptionTemplate, instagramUrl, {
+      language: item.language
+    });
+  }
+  const fbCaptionCheck = assertCaptionDoesNotImplyPicturedUsers(facebookCopy);
+  const igCaptionCheck = assertCaptionDoesNotImplyPicturedUsers(instagramCopy);
+  if (!fbCaptionCheck.ok || !igCaptionCheck.ok) {
+    const reason = fbCaptionCheck.reason || igCaptionCheck.reason || 'caption_policy_violation';
+    console.error(JSON.stringify({ ok: false, error: reason, contentId: item.contentId }));
+    process.exit(2);
+  }
+
   const generatedImageUrl = socialImage.imageUrl || null;
   const publishImageUrl = generatedImageUrl;
 
@@ -525,8 +652,22 @@ async function main() {
       headline_variant: socialImage.concept?.headlineVariant || item.headline_variant || '',
       cta_variant: socialImage.concept?.ctaVariant || item.cta_variant || '',
       copy_variant: socialImage.concept?.copyVariant || item.copy_variant || '',
-      provider: socialImage.provider || 'procedural',
+      provider: socialImage.provider || 'curated',
       fallback: Boolean(socialImage.fallback),
+      assetId: socialImage.assetId || '',
+      sourcePhotoKey: socialImage.sourcePhotoKey || '',
+      sourceTier: socialImage.sourceTier || '',
+      assetProvider: socialImage.assetProvider || '',
+      assetSourceUrl: socialImage.assetSourceUrl || '',
+      assetPageUrl: socialImage.assetPageUrl || '',
+      assetLicense: socialImage.assetLicense || '',
+      assetLicenseUrl: socialImage.assetLicenseUrl || '',
+      assetOwner: socialImage.assetOwner || '',
+      setting: socialImage.setting || '',
+      framing: socialImage.framing || '',
+      cropPosition: socialImage.cropPosition || '',
+      cropSignature: socialImage.cropSignature || '',
+      incrementalSpendUsd: socialImage.incrementalSpendUsd ?? 0,
       imageKey: socialImage.imageKey || '',
       imageUrl: generatedImageUrl,
       localPath: socialImage.localPath || '',
@@ -705,12 +846,43 @@ async function main() {
     category: socialImage.concept?.category || '',
     semanticActivity: socialImage.concept?.semanticActivity || socialImage.concept?.sport || '',
     standardVersion: socialImage.concept?.standardVersion || '',
-    stockPhotoId: socialImage.concept?.stockPhotoId || '',
+    stockPhotoId: socialImage.concept?.stockPhotoId || socialImage.assetId || '',
+    assetId: socialImage.assetId || '',
+    sourcePhotoKey: socialImage.sourcePhotoKey || '',
+    sourceTier: socialImage.sourceTier || '',
+    assetSourceUrl: socialImage.assetSourceUrl || '',
+    assetLicense: socialImage.assetLicense || '',
+    setting: socialImage.setting || '',
+    framing: socialImage.framing || '',
+    cropPosition: socialImage.cropPosition || '',
+    cropSignature: socialImage.cropSignature || '',
     imageKey: socialImage.imageKey || '',
     imageUrl: publishImageUrl,
-    imageProvider: socialImage.provider || 'stock',
-    imageFallback: Boolean(socialImage.fallback)
+    imageProvider: socialImage.provider || 'openai',
+    imageFallback: Boolean(socialImage.fallback),
+    incrementalSpendUsd: socialImage.incrementalSpendUsd ?? 0
   });
+
+  if (anyPublished && socialImage.fingerprints) {
+    const channels = [];
+    if (report.facebook.published) channels.push('facebook');
+    if (report.instagram.published) channels.push('instagram');
+    upsertMediaRegistryRecord({
+      recordId: `pub-${isoDate}-${item.contentId}`,
+      status: 'published',
+      creativeId: socialImage.creativeId || `${item.contentId}:${isoDate}`,
+      isoDate,
+      mode: item.mode,
+      contentId: item.contentId,
+      channels,
+      facebookPostId: report.facebook.postId || null,
+      instagramPostId: report.instagram.postId || null,
+      sourceIds: [socialImage.assetId, socialImage.sourcePhotoKey].filter(Boolean),
+      fingerprints: socialImage.fingerprints,
+      provider: socialImage.provider || 'openai',
+      modelId: socialImage.modelId || socialImage.provider || ''
+    });
+  }
 
   console.log(JSON.stringify(report, null, 2));
   if (!anyPublished) process.exitCode = 2;
