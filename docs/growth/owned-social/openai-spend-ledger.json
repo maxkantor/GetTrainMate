@@ -138,6 +138,29 @@
         },
         "total_tokens": 1341
       }
+    },
+    {
+      "timestampUtc": "2026-12-11T14:04:17.076Z",
+      "model": "gpt-image-2.6-sunburst",
+      "size": "1024x1536",
+      "quality": "medium",
+      "mode": "VIBE",
+      "contentId": "vibe-en-new-in-town",
+      "attempt": 1,
+      "costUsd": 0.0351,
+      "usage": {
+        "input_tokens": 227,
+        "input_tokens_details": {
+          "image_tokens": 0,
+          "text_tokens": 227
+        },
+        "output_tokens": 1132,
+        "output_tokens_details": {
+          "image_tokens": 1132,
+          "text_tokens": 0
+        },
+        "total_tokens": 1359
+      }
     }
   ]
 }
