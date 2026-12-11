@@ -13,6 +13,8 @@ import {
 } from '@mui/material';
 import Visibility from '@mui/icons-material/Visibility';
 import VisibilityOff from '@mui/icons-material/VisibilityOff';
+import CheckCircleOutline from '@mui/icons-material/CheckCircleOutline';
+import RadioButtonUnchecked from '@mui/icons-material/RadioButtonUnchecked';
 import { useI18n } from '@/hooks/useI18n';
 import { useAuthContext } from '@/hooks/useAuthContext';
 import { PageShell } from '@/components/layout/PageShell';
@@ -31,14 +33,9 @@ import {
   mergeAndPersistAcquisition,
 } from '@/utils/acquisitionAttribution';
 import { setAuthReturn } from '@/utils/authReturn';
+import { evaluatePasswordRules, getPasswordPolicyError } from '@/utils/passwordPolicy';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-/** Matches Cognito pool us-east-1_MRv5xL2l5: 8+ upper, lower, number, symbol. */
-const PASSWORD_POLICY_HINT =
-  'At least 8 characters, with uppercase, lowercase, a number, and a symbol (!@#$…).';
-const PASSWORD_POLICY_ERROR =
-  'Password must be at least 8 characters and include uppercase, lowercase, a number, and a symbol.';
-const HAS_SYMBOL = /[^A-Za-z0-9]/;
 
 export const SignupPage: React.FC = () => {
   const navigate = useNavigate();
@@ -191,14 +188,11 @@ export const SignupPage: React.FC = () => {
 
     if (!password) {
       errors.password = t('validation.passwordRequired');
-    } else if (
-      password.length < 8 ||
-      !/[a-z]/.test(password) ||
-      !/[A-Z]/.test(password) ||
-      !/[0-9]/.test(password) ||
-      !HAS_SYMBOL.test(password)
-    ) {
-      errors.password = PASSWORD_POLICY_ERROR;
+    } else {
+      const passwordPolicyError = getPasswordPolicyError(password);
+      if (passwordPolicyError) {
+        errors.password = passwordPolicyError;
+      }
     }
 
     setValidationErrors(errors);
@@ -468,11 +462,22 @@ export const SignupPage: React.FC = () => {
               value={password}
               onFocus={() => emitSignupStartOnce(email)}
               onChange={(e) => {
-                setPassword(e.target.value);
+                const next = e.target.value;
+                setPassword(next);
                 emitSignupStartOnce(email);
+                setValidationErrors((prev) => {
+                  if (!prev.password) return prev;
+                  if (!next) return prev;
+                  const nextPwErr = getPasswordPolicyError(next);
+                  if (!nextPwErr || prev.password === t('validation.passwordRequired')) {
+                    const { password: _removed, ...rest } = prev;
+                    return rest;
+                  }
+                  return nextPwErr === prev.password ? prev : { ...prev, password: nextPwErr };
+                });
               }}
               error={!!validationErrors.password}
-              helperText={validationErrors.password || PASSWORD_POLICY_HINT}
+              helperText={validationErrors.password}
               disabled={isLoading}
               margin="normal"
               autoComplete="new-password"
@@ -492,6 +497,53 @@ export const SignupPage: React.FC = () => {
                 ),
               }}
             />
+
+            <Box
+              component="ul"
+              aria-label="Password requirements"
+              data-testid="password-checklist"
+              sx={{
+                listStyle: 'none',
+                m: 0,
+                mt: 0.5,
+                mb: 1,
+                p: 0,
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 0.35,
+              }}
+            >
+              {evaluatePasswordRules(password).map((rule) => {
+                const showUnmetError = !!validationErrors.password && !rule.met;
+                return (
+                  <Box
+                    key={rule.id}
+                    component="li"
+                    data-rule={rule.id}
+                    data-met={rule.met ? 'true' : 'false'}
+                    sx={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 0.75,
+                      fontSize: '0.78rem',
+                      lineHeight: 1.35,
+                      color: rule.met
+                        ? 'success.main'
+                        : showUnmetError
+                          ? 'error.main'
+                          : 'text.secondary',
+                    }}
+                  >
+                    {rule.met ? (
+                      <CheckCircleOutline sx={{ fontSize: 15, flexShrink: 0 }} aria-hidden="true" />
+                    ) : (
+                      <RadioButtonUnchecked sx={{ fontSize: 15, flexShrink: 0 }} aria-hidden="true" />
+                    )}
+                    <span>{rule.label}</span>
+                  </Box>
+                );
+              })}
+            </Box>
 
             <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1 }}>
               By creating an account you agree to our{' '}
