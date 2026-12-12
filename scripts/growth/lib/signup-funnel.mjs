@@ -65,6 +65,85 @@ function normalizeTrafficType(raw) {
   return String(raw || '').trim().toLowerCase() === 'test' ? 'test' : 'external';
 }
 
+function eventIdOf(item) {
+  return String(item?.eventId || item?.EventId || '').trim();
+}
+
+function sessionIdOf(item) {
+  return String(item?.sessionId || item?.SessionId || '').trim();
+}
+
+function timestampOf(item) {
+  return String(item?.timestamp || item?.Timestamp || '').trim();
+}
+
+function eventTypeOf(item) {
+  return String(item?.eventType || item?.EventType || '').trim();
+}
+
+function paramsOf(item) {
+  return safeParseParams(item?.paramsJson ?? item?.ParamsJson);
+}
+
+/**
+ * Build correction lookup from shared config + same-session external/test co-occurrence.
+ * Applied only to headline classification — does not rewrite stored analytics events.
+ */
+export function buildHeadlineCorrectionIndex(events = [], config = loadSignupTestTrafficConfig()) {
+  const byEventId = new Map();
+  const byTimestamp = new Map();
+  const corrections = [];
+
+  for (const row of config.headlineCorrections || []) {
+    const reason = String(row?.reason || 'Configured headline correction').trim();
+    const eventId = String(row?.eventId || '').trim();
+    const timestampUtc = String(row?.timestampUtc || '').trim();
+    if (eventId) byEventId.set(eventId, reason);
+    if (timestampUtc) byTimestamp.set(timestampUtc, reason);
+  }
+
+  const testSessions = new Set();
+  for (const item of events) {
+    if (eventTypeOf(item) !== 'signup_success') continue;
+    if (normalizeTrafficType(paramsOf(item).traffic_type) !== 'test') continue;
+    const sid = sessionIdOf(item);
+    if (sid) testSessions.add(sid);
+  }
+
+  for (const item of events) {
+    if (eventTypeOf(item) !== 'signup_success') continue;
+    const params = paramsOf(item);
+    if (normalizeTrafficType(params.traffic_type) !== 'external') continue;
+    const sid = sessionIdOf(item);
+    if (!sid || !testSessions.has(sid)) continue;
+    const reason =
+      `Same-session QA leak: signup_success marked traffic_type=external shares session ${sid} with a traffic_type=test signup_success. Reclassified as test for headline.`;
+    const eventId = eventIdOf(item);
+    const ts = timestampOf(item);
+    if (eventId && !byEventId.has(eventId)) byEventId.set(eventId, reason);
+    if (ts && !byTimestamp.has(ts)) byTimestamp.set(ts, reason);
+  }
+
+  return { byEventId, byTimestamp, corrections };
+}
+
+function resolveTrafficType(item, correctionIndex) {
+  const params = paramsOf(item);
+  const raw = normalizeTrafficType(params.traffic_type);
+  if (raw === 'test') return { trafficType: 'test', corrected: false, reason: null };
+
+  const eventId = eventIdOf(item);
+  const ts = timestampOf(item);
+  const reason =
+    (eventId && correctionIndex.byEventId.get(eventId)) ||
+    (ts && correctionIndex.byTimestamp.get(ts)) ||
+    null;
+  if (reason) {
+    return { trafficType: 'test', corrected: true, reason };
+  }
+  return { trafficType: 'external', corrected: false, reason: null };
+}
+
 /**
  * Pure aggregator for signup funnel events.
  * @param {{
@@ -72,7 +151,8 @@ function normalizeTrafficType(raw) {
  *   ga4SignupPageViews?: number|null,
  *   ga4ByEvent?: Record<string, { eventCount?: number }>|null,
  *   windowStart?: string,
- *   windowEnd?: string
+ *   windowEnd?: string,
+ *   testTrafficConfig?: object
  * }} input
  */
 export function summarizeSignupFunnel({
@@ -80,8 +160,13 @@ export function summarizeSignupFunnel({
   ga4SignupPageViews = null,
   ga4ByEvent = null,
   windowStart = null,
-  windowEnd = null
+  windowEnd = null,
+  testTrafficConfig = null
 } = {}) {
+  const config = testTrafficConfig || loadSignupTestTrafficConfig();
+  const correctionIndex = buildHeadlineCorrectionIndex(events, config);
+  const appliedCorrections = [];
+
   const counts = {
     signup_view: { total: 0, external: 0, test: 0 },
     signup_start: { total: 0, external: 0, test: 0 },
@@ -98,10 +183,18 @@ export function summarizeSignupFunnel({
   const testSignups = [];
 
   for (const item of events) {
-    const type = String(item?.eventType || '').trim();
+    const type = eventTypeOf(item);
     if (!(type in counts)) continue;
-    const params = safeParseParams(item.paramsJson);
-    const trafficType = normalizeTrafficType(params.traffic_type);
+    const params = paramsOf(item);
+    const { trafficType, corrected, reason } = resolveTrafficType(item, correctionIndex);
+    if (corrected && type === 'signup_success') {
+      appliedCorrections.push({
+        eventId: eventIdOf(item) || null,
+        timestampUtc: timestampOf(item),
+        timestampEt: formatEtTimestamp(timestampOf(item)),
+        reason
+      });
+    }
 
     counts[type].total += 1;
     counts[type][trafficType] += 1;
@@ -114,11 +207,12 @@ export function summarizeSignupFunnel({
 
     if (type === 'signup_success') {
       const row = {
-        timestampUtc: item.timestamp,
-        timestampEt: formatEtTimestamp(item.timestamp),
+        timestampUtc: timestampOf(item),
+        timestampEt: formatEtTimestamp(timestampOf(item)),
         entrySource: String(params.entry_source || 'direct'),
         deviceClass: String(params.device_class || 'desktop'),
-        trafficType
+        trafficType,
+        corrected: Boolean(corrected)
       };
       if (trafficType === 'test') {
         testSignups.push(row);
@@ -130,6 +224,7 @@ export function summarizeSignupFunnel({
 
   externalSignups.sort((a, b) => String(a.timestampUtc).localeCompare(String(b.timestampUtc)));
   testSignups.sort((a, b) => String(a.timestampUtc).localeCompare(String(b.timestampUtc)));
+  appliedCorrections.sort((a, b) => String(a.timestampUtc).localeCompare(String(b.timestampUtc)));
 
   const ga4Views =
     ga4SignupPageViews != null && Number.isFinite(Number(ga4SignupPageViews))
@@ -164,7 +259,12 @@ export function summarizeSignupFunnel({
     externalSignups,
     testSignups,
     externalSignupCount: externalSignups.length,
-    testSignupCount: testSignups.length
+    testSignupCount: testSignups.length,
+    headlineCorrections: appliedCorrections,
+    loudFail:
+      appliedCorrections.length > 0
+        ? `HEADLINE CORRECTION: ${appliedCorrections.length} signup_success event(s) reclassified from external→test. Dec 12 report “External Signups 1” was QA, not a real user.`
+        : null
   };
 }
 

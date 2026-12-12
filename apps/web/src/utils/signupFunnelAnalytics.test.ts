@@ -12,6 +12,9 @@ describe('signupFunnelAnalytics', () => {
     expect(classifyTrafficType('max+test20261209@example.com')).toBe('test');
     expect(classifyTrafficType('gtmproof62142745@euploading.com')).toBe('test');
     expect(classifyTrafficType('signup-proof-abc@anything.com')).toBe('test');
+    expect(classifyTrafficType('qa+pwcheck20261211@gettrainmate.com')).toBe('test');
+    expect(classifyTrafficType('anyone@gettrainmate.com')).toBe('test');
+    expect(classifyTrafficType('qa-check@example.com')).toBe('test');
     expect(classifyTrafficType('real.athlete@gmail.com')).toBe('external');
     expect(classifyTrafficType('')).toBe('external');
   });

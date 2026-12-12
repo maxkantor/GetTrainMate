@@ -962,6 +962,13 @@ export function composeGrowthEmailBody({
     t.push(`Errors by error_code:       ${formatErrorsByCodeLine(sf.errorsByCode)}`);
     t.push(`External signups (headline): ${sf.externalSignupCount} — ${extList}`);
     t.push(`Test signups (excluded):    ${sf.testSignupCount} — ${testList}`);
+    if (sf.loudFail) {
+      t.push(`CORRECTION: ${sf.loudFail}`);
+    } else if (sf.headlineCorrections?.length) {
+      t.push(
+        `CORRECTION: Reclassified ${sf.headlineCorrections.length} QA signup_success event(s) from external→test (Dec 12, 2026 reporting fix). Prior Dec 12 “External Signups 1” was implementer QA, not a real user.`
+      );
+    }
   }
   t.push('');
   t.push(
@@ -1558,7 +1565,17 @@ export function composeGrowthEmailBody({
           {
             label: 'Test signups (excluded from headline)',
             value: `${sf.testSignupCount} — ${testList}`
-          }
+          },
+          ...(sf.loudFail || sf.headlineCorrections?.length
+            ? [
+                {
+                  label: 'CORRECTION',
+                  value:
+                    sf.loudFail ||
+                    `Reclassified ${sf.headlineCorrections.length} QA signup_success event(s) from external→test (Dec 12, 2026). Prior Dec 12 “External Signups 1” was implementer QA, not a real user.`
+                }
+              ]
+            : [])
         ])}`;
       })()}
       <h2 style="${H2}">GetTrainMate Partner Outreach</h2>

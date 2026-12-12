@@ -3,16 +3,28 @@
   "plusTagPattern": "\\+test(?:[^@]*)$",
   "allowlistedEmails": [
     "gtmproof62142745@euploading.com",
-    "signup-proof-20261207a@mailinator.com"
+    "signup-proof-20261207a@mailinator.com",
+    "qa+pwcheck20261211@gettrainmate.com",
+    "signup-proof-20261211@mailinator.com"
   ],
   "allowlistedDomains": [
     "mailinator.com",
-    "euploading.com"
+    "euploading.com",
+    "gettrainmate.com"
   ],
   "allowlistedPrefixes": [
     "gtmproof",
     "signup-proof-",
     "signup-repro-",
-    "signup-pass-retest-"
+    "signup-pass-retest-",
+    "qa+",
+    "qa-"
+  ],
+  "headlineCorrections": [
+    {
+      "eventId": "223ecb15-09f1-4ae5-8962-d88c2bd3a674",
+      "timestampUtc": "2026-12-11T15:28:21.036Z",
+      "reason": "Dec 11 Amplify 739 verification QA account qa+pwcheck20261211@gettrainmate.com (non-flagged at emit time). Same browser session as flagged T5 test signup at 15:29Z. Not an external user. Corrected Dec 12, 2026."
+    }
   ]
 }
