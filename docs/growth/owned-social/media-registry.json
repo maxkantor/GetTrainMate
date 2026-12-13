@@ -1,6 +1,6 @@
 {
   "version": "2026-12-10-v1",
-  "updatedAtUtc": "2026-12-10T15:25:15.840Z",
+  "updatedAtUtc": "2026-12-13T14:07:08.652Z",
   "records": [
     {
       "recordId": "rejected-20261209-train",
@@ -385,6 +385,34 @@
         "approved-soccer-recovery"
       ],
       "fingerprints": null
+    },
+    {
+      "recordId": "pub-20261213-vibe-en-new-in-town",
+      "createdAtUtc": "2026-12-13T14:07:08.651Z",
+      "status": "published",
+      "creativeId": "vibe-en-new-in-town:20261213",
+      "isoDate": "20261213",
+      "mode": "VIBE",
+      "contentId": "vibe-en-new-in-town",
+      "channels": [
+        "facebook",
+        "instagram"
+      ],
+      "facebookPostId": "1138684902641972_122146281734773778",
+      "instagramPostId": "18147274387614250",
+      "sourceIds": [
+        "openai:gpt-image-2.6-sunburst:90b7a5eca6f6"
+      ],
+      "fingerprints": {
+        "sha256": "90b7a5eca6f68b7175cf91c7822f2d488caccfc5db3312e8af8d97689a079bcf",
+        "dhashFull": "fb71333331732327",
+        "dhashCore": "79d2316961317175",
+        "ahashCore": "3d78f839199c1839",
+        "width": 1080,
+        "height": 1350
+      },
+      "provider": "gpt-image-2.6-sunburst",
+      "modelId": "gpt-image-2.6-sunburst"
     }
   ]
 }
