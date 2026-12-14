@@ -1,6 +1,6 @@
 {
   "version": "2026-12-10-v1",
-  "updatedAtUtc": "2026-12-10T15:25:15.840Z",
+  "updatedAtUtc": "2026-12-14T14:04:58.968Z",
   "records": [
     {
       "recordId": "rejected-20261209-train",
@@ -385,6 +385,34 @@
         "approved-soccer-recovery"
       ],
       "fingerprints": null
+    },
+    {
+      "recordId": "pub-20261214-train-en-workout-partner",
+      "createdAtUtc": "2026-12-14T14:04:58.968Z",
+      "status": "published",
+      "creativeId": "train-en-workout-partner:20261214",
+      "isoDate": "20261214",
+      "mode": "TRAIN",
+      "contentId": "train-en-workout-partner",
+      "channels": [
+        "facebook",
+        "instagram"
+      ],
+      "facebookPostId": "1138684902641972_122146402586773778",
+      "instagramPostId": "17966993646011266",
+      "sourceIds": [
+        "openai:gpt-image-2.6-sunburst:4b5e99cfb68d"
+      ],
+      "fingerprints": {
+        "sha256": "4b5e99cfb68dbef6a21ed0e3013ed81bef85a864273a9f05ed5e1ea324f48633",
+        "dhashFull": "7c5c484f0373c18e",
+        "dhashCore": "5ecedbc88d0373d9",
+        "ahashCore": "0f267ff4e7c1f97c",
+        "width": 1080,
+        "height": 1350
+      },
+      "provider": "gpt-image-2.6-sunburst",
+      "modelId": "gpt-image-2.6-sunburst"
     }
   ]
 }
