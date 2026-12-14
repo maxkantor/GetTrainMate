@@ -2,13 +2,14 @@ name: Daily Growth Automation
 
 on:
   schedule:
-    # Cloud BACKUP for Cursor Automation (primary: daily 10:00 America/New_York).
-    # Same pattern as YouTubeBooster: offset after Cursor so usage-limit / cloud-agent
-    # failures still produce owned-social + Admin email. S3 day guard dedupes if Cursor
-    # or Windows already finished.
-    # 14:30 UTC ≈ 10:30 AM EDT; 15:30 UTC ≈ 10:30 AM EST.
-    - cron: '30 14 * * *'
-    - cron: '30 15 * * *'
+    # Cloud BACKUP only — primary is Cursor Automation (~09:00 EST / America/New_York).
+    # Windows Task Scheduler backup is 10:05 ET. This workflow runs later so it only
+    # does real work when Cursor (and ideally Windows) did not finish.
+    # S3 Admin-email day guard + owned-social same-day skip prevent duplicate emails/posts
+    # even if multiple backups overlap.
+    # ~10:45 AM America/New_York year-round:
+    - cron: '45 14 * * *' # 10:45 AM EDT
+    - cron: '45 15 * * *' # 10:45 AM EST
   workflow_dispatch:
     inputs:
       dry_run:
@@ -17,6 +18,10 @@ on:
         default: false
       skip_social:
         description: 'Skip owned-social publish'
+        type: boolean
+        default: false
+      force_run:
+        description: 'Run even if today already completed (still subject to S3/social dedupe unless dry-run)'
         type: boolean
         default: false
 
@@ -69,7 +74,18 @@ jobs:
       - name: Verify AWS credentials
         run: aws sts get-caller-identity --query Account --output text > /dev/null
 
-      - name: Run Daily Growth
+      - name: Skip if Cursor/Windows already completed today
+        id: day_guard
+        if: ${{ github.event_name != 'workflow_dispatch' || github.event.inputs.force_run != 'true' }}
+        run: |
+          STATUS="$(node scripts/growth/check-growth-day-complete.mjs | tee /dev/stderr | head -n1 | awk '{print $1}')"
+          echo "status=$STATUS" >> "$GITHUB_OUTPUT"
+          if [ "$STATUS" = "COMPLETE" ]; then
+            echo "Today already completed (S3 Admin-email day guard). GitHub backup no-op — no duplicate email/post."
+          fi
+
+      - name: Run Daily Growth (backup)
+        if: ${{ steps.day_guard.outputs.status != 'COMPLETE' }}
         run: |
           ARGS=""
           if [ "${{ inputs.dry_run }}" = "true" ]; then ARGS="$ARGS --dry-run"; fi
@@ -87,7 +103,7 @@ jobs:
           if-no-files-found: ignore
 
       - name: Commit and push updated artifacts
-        if: always() && github.event.inputs.dry_run != 'true'
+        if: always() && github.event.inputs.dry_run != 'true' && steps.day_guard.outputs.status != 'COMPLETE'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"

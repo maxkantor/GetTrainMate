@@ -1,10 +1,10 @@
 # Cursor Automation — GetTrainMate Customer Growth
 
 **Name:** GetTrainMate Customer Growth  
-**Schedule:** Daily 10:00 AM America/New_York (live Cursor automation, 7 days/week)  
+**Schedule:** Daily **09:00 EST** America/New_York (live Cursor automation, 7 days/week)  
 **Notify:** Exactly **one** Admin email per calendar day (America/New_York), including after owned-social publish or Meta blocker.
 
-**Scheduler model (YouTubeBooster pattern):** Cursor Automation is **primary** at 10:00 ET. Windows Task Scheduler + GitHub Actions are **backups** at ~10:30 ET. Only **one** Cursor Automation may use the 10:00 ET schedule (2026-10-27 triple Cursor agents + `--force-email` sent three Admin emails). Backups are safe together because the S3 Admin-email day guard + local success skip allow only one live email/post per calendar day.  
+**Scheduler model (YouTubeBooster pattern):** Cursor Automation is **primary** at **09:00 EST**. Windows Task Scheduler is the first **backup** at **10:05 ET**. GitHub Actions is the cloud **backup** at **~10:45 ET** and must no-op when Cursor (or Windows) already finished. Only **one** Cursor Automation may own the morning schedule (2026-10-27 triple Cursor agents + `--force-email` sent three Admin emails). Backups are safe together because the S3 Admin-email day guard + owned-social same-day skip allow only one live email/post per calendar day.  
 **North star:** 1,000+ real active users (TRAIN + VIBE + DATE) then 1,000+ verified paying customers. Atlanta TRAIN is one experiment, not the product.
 
 The GitHub backup requires either the repository variable `AWS_GROWTH_ROLE_ARN`
@@ -140,13 +140,13 @@ When Cursor usage limits are reached or the cloud agent fails, this PC still run
 
 ## Cloud Backup via GitHub Actions
 
-Workflow: `.github/workflows/daily-growth.yml` — scheduled **14:30 UTC and 15:30 UTC** daily (~10:30 ET year-round). Manual `workflow_dispatch` always available.
+Workflow: `.github/workflows/daily-growth.yml` — scheduled **14:45 UTC and 15:45 UTC** daily (~**10:45 AM** America/New_York year-round). Runs **after** Cursor (09:00 EST) and Windows (10:05 ET). Manual `workflow_dispatch` always available (`force_run` to bypass the early COMPLETE skip).
 
 Required repo secrets (`Settings → Secrets and variables → Actions`):
 - `AWS_ACCESS_KEY_ID`
 - `AWS_SECRET_ACCESS_KEY`
 
-S3 day guard skips the run when Cursor or Windows already sent today's Admin email.
+Before running growth, the workflow probes `scripts/growth/check-growth-day-complete.mjs`. If today's Admin email marker is already `sent`, the job **exits without publishing or emailing** (no duplicate posts). `run-weekday-growth.mjs` still applies the same S3 + owned-social same-day guards if a race occurs.
 
 
 ---
