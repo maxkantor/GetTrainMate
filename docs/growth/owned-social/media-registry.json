@@ -1,6 +1,6 @@
 {
   "version": "2026-12-10-v1",
-  "updatedAtUtc": "2026-12-10T15:25:15.840Z",
+  "updatedAtUtc": "2026-12-15T14:03:38.653Z",
   "records": [
     {
       "recordId": "rejected-20261209-train",
@@ -385,6 +385,34 @@
         "approved-soccer-recovery"
       ],
       "fingerprints": null
+    },
+    {
+      "recordId": "pub-20261215-vibe-es-planes-ciudad",
+      "createdAtUtc": "2026-12-15T14:03:38.653Z",
+      "status": "published",
+      "creativeId": "vibe-es-planes-ciudad:20261215",
+      "isoDate": "20261215",
+      "mode": "VIBE",
+      "contentId": "vibe-es-planes-ciudad",
+      "channels": [
+        "facebook",
+        "instagram"
+      ],
+      "facebookPostId": "1138684902641972_122146526990773778",
+      "instagramPostId": "18111999626461254",
+      "sourceIds": [
+        "openai:gpt-image-2.6-sunburst:2944cf8c53a9"
+      ],
+      "fingerprints": {
+        "sha256": "2944cf8c53a9dff6b0a37353c8d0c59ac1bdfcbda9935f2c5c24a28abd59e41d",
+        "dhashFull": "436bc5672729d88e",
+        "dhashCore": "716ec285a3636d69",
+        "ahashCore": "1d3762f0f031b1f4",
+        "width": 1080,
+        "height": 1350
+      },
+      "provider": "gpt-image-2.6-sunburst",
+      "modelId": "gpt-image-2.6-sunburst"
     }
   ]
 }

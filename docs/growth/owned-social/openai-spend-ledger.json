@@ -138,6 +138,29 @@
         },
         "total_tokens": 1341
       }
+    },
+    {
+      "timestampUtc": "2026-12-15T14:03:26.423Z",
+      "model": "gpt-image-2.6-sunburst",
+      "size": "1024x1536",
+      "quality": "medium",
+      "mode": "VIBE",
+      "contentId": "vibe-es-planes-ciudad",
+      "attempt": 1,
+      "costUsd": 0.03513,
+      "usage": {
+        "input_tokens": 233,
+        "input_tokens_details": {
+          "image_tokens": 0,
+          "text_tokens": 233
+        },
+        "output_tokens": 1132,
+        "output_tokens_details": {
+          "image_tokens": 1132,
+          "text_tokens": 0
+        },
+        "total_tokens": 1365
+      }
     }
   ]
 }
