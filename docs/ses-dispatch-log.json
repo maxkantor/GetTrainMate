@@ -194,6 +194,19 @@
       "config_set": null,
       "approval_ref": "Max Dec 6 2026 consolidated commercial approvals \u2014 A5 Adrian Kimber APPROVED",
       "run_url": "https://github.com/maxkantor/GetTrainMate/actions/runs/47680375010"
+    },
+    {
+      "sent_at_utc": "2026-12-16T20:34:41Z",
+      "business": "luckynumberslab",
+      "from": "support@luckynumberslab.com",
+      "reply_to": "hello@luckynumberslab.com",
+      "to": "links@nextbacklinks.com",
+      "subject": "Guest post: What \"hot\" and \"cold\" Powerball numbers actually count",
+      "fingerprint": "0aacf78ea03af233b0f3046899a339e75b7b052d48bf3e112fedfed0aff15189",
+      "message_id": "010001a280907600-9c8c9a11-4a64-4821-9f01-0d6f661b84c3-000000",
+      "config_set": "luckynumberslab-marketing",
+      "approval_ref": "Max 2026-12-16 Batch A approval",
+      "run_url": "https://github.com/maxkantor/GetTrainMate/actions/runs/49898472248"
     }
   ]
 }
