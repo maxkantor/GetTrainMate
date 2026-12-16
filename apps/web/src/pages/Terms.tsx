@@ -10,7 +10,7 @@ export const TermsPage: React.FC = () => {
           Terms of Service
         </Typography>
         <Typography variant="body2" color="text.secondary" gutterBottom>
-          Last updated: {new Date().toLocaleDateString('en-US')}
+          Last updated: December 16, 2026
         </Typography>
         <Box component="section" sx={{ mt: 3 }}>
         <Typography variant="h6" gutterBottom>
@@ -55,12 +55,22 @@ export const TermsPage: React.FC = () => {
       </Box>
       <Box component="section" sx={{ mt: 3 }}>
         <Typography variant="h6" gutterBottom>
-          5. Subscriptions and Payments
+          5. Credits and Payments
         </Typography>
         <Typography variant="body1" paragraph>
-          Paid plans (Pro, Elite) are billed monthly. Subscriptions renew automatically unless
-          canceled. The app does not process refunds or payment adjustments; submit a request via
-          the Contact form (billing) and we may handle approved changes manually in Stripe.
+          GetTrainMate is free to explore. New accounts receive 3 free credits. Additional credits
+          are sold as one-time packs (currently Go, Best Value, Power, and Elite — see the Pricing
+          page for current pack sizes and prices). Credit packs are one-time purchases: there is no
+          subscription, no recurring payment, and nothing renews automatically. Purchased credits do
+          not expire and remain in your account until used. Credits are spent on actions such as
+          unlocking chats, AI icebreakers, profile boosts, AI match insights, revealing likes, and
+          AI workout plans; the credit cost of each action is shown on the Pricing page and in the
+          app before you spend.
+        </Typography>
+        <Typography variant="body1" paragraph>
+          Payments are processed securely through Stripe. The app does not process refunds or
+          payment adjustments directly; submit a request via the Contact form (choose &apos;Billing
+          &amp; subscriptions&apos;) and we may handle approved changes manually in Stripe.
         </Typography>
       </Box>
       <Box component="section" sx={{ mt: 3 }}>
