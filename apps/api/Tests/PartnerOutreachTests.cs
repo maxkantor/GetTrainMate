@@ -275,6 +275,52 @@ public class PartnerOutreachTests
     }
 
     [Fact]
+    public void EnsurePartnerLandingIdentity_mints_once_and_is_idempotent()
+    {
+        var p = new PartnerProspect
+        {
+            OrganizationName = "Bousquet Sport",
+            Country = "us",
+            Metro = "Atlanta",
+            City = "Atlanta",
+            CampaignId = "us_atlanta_train_partners",
+            Mode = "TRAIN",
+        };
+        Assert.True(MarketCampaignCatalog.EnsurePartnerLandingIdentity(p));
+        Assert.Equal("us-atlanta-bousquet-sport", p.PartnerCode);
+        Assert.Equal("https://gettrainmate.com/partners/us/atlanta/us-atlanta-bousquet-sport", p.LandingUrl);
+
+        var code = p.PartnerCode;
+        var url = p.LandingUrl;
+        Assert.False(MarketCampaignCatalog.EnsurePartnerLandingIdentity(p));
+        Assert.Equal(code, p.PartnerCode);
+        Assert.Equal(url, p.LandingUrl);
+    }
+
+    [Fact]
+    public void EnsurePartnerLandingIdentity_avoids_reserved_code_collisions()
+    {
+        var p = new PartnerProspect
+        {
+            OrganizationName = "PickleXtreme",
+            Country = "us",
+            Metro = "Miami",
+            CampaignId = MarketCampaignCatalog.CampaignId("us", "miami", "TRAIN"),
+        };
+        Assert.True(MarketCampaignCatalog.EnsurePartnerLandingIdentity(p, new[] { "us-miami-picklextreme" }));
+        Assert.Equal("us-miami-picklextreme-2", p.PartnerCode);
+        Assert.Contains("/partners/us/miami/", p.LandingUrl);
+    }
+
+    [Fact]
+    public void SanitizePitchAngle_keeps_safe_notes_and_drops_forbidden()
+    {
+        Assert.Equal("Tier 1 pickleball club", PartnerEmailMime.SanitizePitchAngle("Tier 1 pickleball club"));
+        Assert.Null(PartnerEmailMime.SanitizePitchAngle("TRAIN-mode partnership pitch"));
+        Assert.Null(PartnerEmailMime.SanitizePitchAngle("[Manual contact] ignored"));
+    }
+
+    [Fact]
     public void Max_active_markets_no_longer_blocks_fourth_active()
     {
         // Soft ceiling only — SetCampaignStatusAsync must not throw for >3 actives.

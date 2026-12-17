@@ -562,12 +562,12 @@ public sealed partial class PartnerOutreachService
                     p.EmailNormalized = (p.Email ?? "").Trim().ToLowerInvariant();
                 }
                 // Mint landing/partner identity before draft — CreateDraft requires both.
-                if (string.IsNullOrWhiteSpace(p.PartnerCode))
-                    p.PartnerCode = MarketCampaignCatalog.Slug(
-                        $"{p.Country}-{p.Metro}-{p.OrganizationName}".Trim('-'));
-                if (string.IsNullOrWhiteSpace(p.LandingUrl) && !string.IsNullOrWhiteSpace(p.PartnerCode))
-                    p.LandingUrl = "https://gettrainmate.com"
-                        + MarketCampaignCatalog.PartnerPath(p.Country, p.Metro, p.PartnerCode);
+                var reserved = prospects
+                    .Where(x => !string.Equals(x.ProspectId, p.ProspectId, StringComparison.Ordinal))
+                    .Select(x => x.PartnerCode)
+                    .Where(c => !string.IsNullOrWhiteSpace(c))
+                    .Select(c => c!);
+                MarketCampaignCatalog.EnsurePartnerLandingIdentity(p, reserved);
                 if (string.IsNullOrWhiteSpace(p.CampaignLanguage))
                     p.CampaignLanguage = string.IsNullOrWhiteSpace(p.PrimaryLanguage) ? "en" : p.PrimaryLanguage;
                 if (string.IsNullOrWhiteSpace(p.PrimaryLanguage))

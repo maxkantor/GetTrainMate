@@ -78,7 +78,8 @@ public static class PartnerEmailMime
         string? language = "en",
         string? organizationType = null,
         string? prospectKind = null,
-        string? campaignId = null)
+        string? campaignId = null,
+        string? notes = null)
     {
         if (!MarketCampaignCatalog.IsApprovedOutreachLanguage(language))
             throw new InvalidOperationException("No approved human-reviewed template for this language.");
@@ -89,6 +90,7 @@ public static class PartnerEmailMime
         var kind = !string.IsNullOrWhiteSpace(prospectKind)
             ? prospectKind.Trim().ToUpperInvariant()
             : PartnerCrmLifecycle.NormalizeProspectKind(organizationType);
+        var pitchAngle = SanitizePitchAngle(notes);
 
         // Brand-led only — never personal founder identity or partnership pitch.
         _ = partnerCode;
@@ -97,9 +99,11 @@ public static class PartnerEmailMime
         if (lang == "es")
         {
             subject = $"Ayude a los miembros de {org} a encontrar compañeros de entrenamiento locales";
+            var angleEs = string.IsNullOrWhiteSpace(pitchAngle) ? "" : $"{pitchAngle}\n\n";
             text = $"Hola, equipo de {org},\n\n"
                 + "GetTrainMate ayuda a las personas a conectar a través de entrenamientos, deportes y actividades reales — desde el gimnasio y correr hasta pickleball, tenis y más.\n\n"
                 + $"Estamos presentando GetTrainMate a comunidades fitness en {market}, y pensamos que podría ser útil para {org}.\n\n"
+                + angleEs
                 + "Pueden probar GetTrainMate ustedes mismos o compartir esta invitación con sus miembros:\n\n"
                 + $"{url}\n\n"
                 + "No tiene costo compartirlo y no se requiere integración.\n\n"
@@ -111,9 +115,11 @@ public static class PartnerEmailMime
         else if (lang == "ru")
         {
             subject = $"Помогите участникам {org} найти локальных партнёров для тренировок";
+            var angleRu = string.IsNullOrWhiteSpace(pitchAngle) ? "" : $"{pitchAngle}\n\n";
             text = $"Здравствуйте, команда {org},\n\n"
                 + "GetTrainMate помогает людям знакомиться через тренировки, спорт и реальные активности — от зала и бега до pickleball, тенниса и другого.\n\n"
                 + $"Мы знакомим GetTrainMate с фитнес-сообществами в {market} и подумали, что это может быть полезно для {org}.\n\n"
+                + angleRu
                 + "Вы можете попробовать GetTrainMate сами или поделиться этим приглашением с участниками:\n\n"
                 + $"{url}\n\n"
                 + "Делиться приглашением бесплатно, интеграция не нужна.\n\n"
@@ -124,9 +130,9 @@ public static class PartnerEmailMime
         }
         else
         {
-            (subject, text) = RenderEnglishByKind(org, url, partnerCode, unsubscribeUrl, postalAddress, market, kind);
+            (subject, text) = RenderEnglishByKind(org, url, partnerCode, unsubscribeUrl, postalAddress, market, kind, pitchAngle);
         }
-        var html = DefaultHtml(org, url, partnerCode, unsubscribeUrl, postalAddress, subject, market, lang, kind);
+        var html = DefaultHtml(org, url, partnerCode, unsubscribeUrl, postalAddress, subject, market, lang, kind, pitchAngle);
         if (Regex.IsMatch(text, "TRAIN-mode|not dating-first", RegexOptions.IgnoreCase))
             throw new InvalidOperationException("Forbidden pitch language");
         PartnerOutreachRules.AssertNoMojibake(text, "text");
@@ -151,19 +157,36 @@ public static class PartnerEmailMime
             p.CampaignLanguage,
             p.OrganizationType,
             p.ProspectKind,
-            p.CampaignId);
+            p.CampaignId,
+            p.Notes);
+    }
+
+    /// <summary>First-line commercial note for draft copy when present and safe.</summary>
+    public static string? SanitizePitchAngle(string? notes)
+    {
+        if (string.IsNullOrWhiteSpace(notes)) return null;
+        var line = notes.Trim().Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .FirstOrDefault(l => !l.StartsWith('['));
+        if (string.IsNullOrWhiteSpace(line)) return null;
+        if (Regex.IsMatch(line, "TRAIN-mode|not dating-first|partnership|founder", RegexOptions.IgnoreCase))
+            return null;
+        line = Regex.Replace(line, @"\s+", " ").Trim();
+        if (line.Length > 180) line = line[..177].TrimEnd() + "...";
+        return line;
     }
 
     static (string Subject, string Text) RenderEnglishByKind(
-        string org, string url, string partnerCode, string unsub, string postal, string market, string kind)
+        string org, string url, string partnerCode, string unsub, string postal, string market, string kind, string? pitchAngle = null)
     {
         // Brand-led template — kind kept for API compatibility; copy is unified.
         _ = partnerCode;
         _ = kind;
         var subject = $"Help {org} members find local training partners";
+        var angle = string.IsNullOrWhiteSpace(pitchAngle) ? "" : $"{pitchAngle.Trim()}\n\n";
         var text = $"Hi {org} team,\n\n"
             + "GetTrainMate helps people connect through workouts, sports and real-world activities — from gym training and running to pickleball, tennis and more.\n\n"
             + $"We're introducing GetTrainMate to fitness communities in {market}, and thought it could be useful for {org}.\n\n"
+            + angle
             + "You can try GetTrainMate yourself or share this invitation with your members:\n\n"
             + $"{url}\n\n"
             + "There is no cost to share it and no integration required.\n\n"
@@ -191,13 +214,14 @@ public static class PartnerEmailMime
         return partnerUrl + sep + utm;
     }
 
-    public static string DefaultHtml(string org, string url, string code, string unsub, string postal, string title, string? marketLabel = null, string lang = "en", string? kind = null)
+    public static string DefaultHtml(string org, string url, string code, string unsub, string postal, string title, string? marketLabel = null, string lang = "en", string? kind = null, string? pitchAngle = null)
     {
         string E(string s) => WebUtility.HtmlEncode(s);
         _ = code;
         _ = kind;
         var market = string.IsNullOrWhiteSpace(marketLabel) ? "your area" : marketLabel.Trim();
         var htmlLang = lang is "es" or "ru" ? lang : "en";
+        var angleHtml = string.IsNullOrWhiteSpace(pitchAngle) ? "" : $"<p>{E(pitchAngle)}</p>";
 
         return "<!DOCTYPE html><html lang=\"" + htmlLang + "\"><head><meta charset=\"UTF-8\">"
             + "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">"
@@ -212,6 +236,7 @@ public static class PartnerEmailMime
             + $"<p>Hi {E(org)} team,</p>"
             + "<p>GetTrainMate helps people connect through workouts, sports and real-world activities — from gym training and running to pickleball, tennis and more.</p>"
             + $"<p>We're introducing GetTrainMate to fitness communities in {E(market)}, and thought it could be useful for {E(org)}.</p>"
+            + angleHtml
             + "<p>You can try GetTrainMate yourself or share this invitation with your members:</p>"
             + $"<p style=\"text-align:center;\"><a href=\"{E(url)}\" style=\"display:inline-block;background:#0f172a;color:#fff;text-decoration:none;padding:12px 22px;border-radius:8px;font-weight:700;\">Explore GetTrainMate</a></p>"
             + $"<p style=\"font-size:13px;color:#6b7280;word-break:break-all;\">{E(url)}</p>"

@@ -1879,7 +1879,7 @@ export const ProspectsPanel: React.FC<Props> = ({
                 size="small"
                 required
                 label="Country"
-                helperText="e.g. us, gb"
+                helperText="Required for partner landing (e.g. us, gb)"
                 value={addForm.country}
                 onChange={(e) => setAddForm((f) => ({ ...f, country: e.target.value }))}
                 sx={{ width: 140 }}
@@ -1889,6 +1889,7 @@ export const ProspectsPanel: React.FC<Props> = ({
                 required
                 fullWidth
                 label="Metro / city"
+                helperText="Required for partner landing URL (e.g. Atlanta, Miami)"
                 value={addForm.metro}
                 onChange={(e) => setAddForm((f) => ({ ...f, metro: e.target.value }))}
               />

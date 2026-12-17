@@ -1,3 +1,5 @@
+using GetTrainMate.Api.Models;
+
 namespace GetTrainMate.Api.Services.PartnerOutreach;
 
 /// <summary>
@@ -62,6 +64,97 @@ public static class MarketCampaignCatalog
         var slug = new string(chars).Trim('-');
         while (slug.Contains("--", StringComparison.Ordinal)) slug = slug.Replace("--", "-", StringComparison.Ordinal);
         return slug.Length > 48 ? slug[..48] : slug;
+    }
+
+    /// <summary>
+    /// Market segment used in partner paths/codes. Prefer catalog Market from CampaignId,
+    /// then parse CampaignId, then slug Metro/City. Matches discovery URL shape.
+    /// </summary>
+    public static string ResolveMarketSlug(PartnerProspect p)
+    {
+        var campaignId = (p.CampaignId ?? "").Trim();
+        if (!string.IsNullOrWhiteSpace(campaignId))
+        {
+            var seed = Candidates.FirstOrDefault(c =>
+                string.Equals(c.CampaignId, campaignId, StringComparison.OrdinalIgnoreCase));
+            if (seed != null && !string.IsNullOrWhiteSpace(seed.Market) && seed.Market != "multi")
+                return Slug(seed.Market);
+
+            // us_atlanta_train_partners → atlanta; gb_london_train_partners → london
+            var parts = campaignId.Split('_', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            if (parts.Length >= 4
+                && string.Equals(parts[^1], "partners", StringComparison.OrdinalIgnoreCase))
+            {
+                var marketParts = parts.Skip(1).Take(parts.Length - 3).ToArray();
+                if (marketParts.Length > 0)
+                {
+                    var fromId = Slug(string.Join('-', marketParts));
+                    if (!string.IsNullOrWhiteSpace(fromId) && fromId != "multi")
+                        return fromId;
+                }
+            }
+        }
+        var metro = Slug(p.Metro);
+        if (!string.IsNullOrWhiteSpace(metro)) return metro;
+        return Slug(p.City);
+    }
+
+    /// <summary>
+    /// Idempotent: mint PartnerCode + LandingUrl only when missing. Never overwrites existing values.
+    /// URL shape matches discovery: https://gettrainmate.com/partners/{country}/{market}/{partnerCode}
+    /// </summary>
+    /// <returns>True when either field was filled.</returns>
+    public static bool EnsurePartnerLandingIdentity(
+        PartnerProspect p,
+        IEnumerable<string>? reservedPartnerCodes = null)
+    {
+        if (string.IsNullOrWhiteSpace(p.Country))
+            throw new InvalidOperationException("Country is required to generate a partner landing URL.");
+        var market = ResolveMarketSlug(p);
+        if (string.IsNullOrWhiteSpace(market))
+            throw new InvalidOperationException("Metro / city is required to generate a partner landing URL.");
+
+        var changed = false;
+        var country = Slug(p.Country);
+        if (string.IsNullOrWhiteSpace(country))
+            throw new InvalidOperationException("Country is required to generate a partner landing URL.");
+
+        if (string.IsNullOrWhiteSpace(p.PartnerCode))
+        {
+            if (string.IsNullOrWhiteSpace(p.OrganizationName))
+                throw new InvalidOperationException("Organization name is required to generate a partner code.");
+            var orgSlug = Slug(p.OrganizationName);
+            if (orgSlug.Length > 32) orgSlug = orgSlug[..32].Trim('-');
+            if (string.IsNullOrWhiteSpace(orgSlug))
+                throw new InvalidOperationException("Organization name is required to generate a partner code.");
+
+            var reserved = new HashSet<string>(
+                (reservedPartnerCodes ?? Array.Empty<string>())
+                    .Where(c => !string.IsNullOrWhiteSpace(c))
+                    .Select(c => c.Trim()),
+                StringComparer.OrdinalIgnoreCase);
+
+            var baseCode = $"{country}-{market}-{orgSlug}".Trim('-');
+            var candidate = baseCode;
+            var n = 2;
+            while (reserved.Contains(candidate))
+            {
+                candidate = $"{baseCode}-{n}";
+                n++;
+                if (n > 200)
+                    throw new InvalidOperationException("Could not allocate a unique partner code.");
+            }
+            p.PartnerCode = candidate;
+            changed = true;
+        }
+
+        if (string.IsNullOrWhiteSpace(p.LandingUrl) && !string.IsNullOrWhiteSpace(p.PartnerCode))
+        {
+            p.LandingUrl = "https://gettrainmate.com" + PartnerPath(country, market, p.PartnerCode);
+            changed = true;
+        }
+
+        return changed;
     }
 
     /// <summary>Website-only Atlanta TRAIN identities. Never includes inferred emails.</summary>

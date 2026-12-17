@@ -289,6 +289,24 @@ public class AdminPartnerOutreachController : ControllerBase
         catch (Exception ex) { return BadRequest(new { error = ex.Message }); }
     }
 
+    /// <summary>
+    /// Idempotent: mint PartnerCode/LandingUrl for prospects missing them (manual Add prospect gap).
+    /// Optional prepareDrafts creates Ready/draft queue rows only — never sends.
+    /// </summary>
+    [HttpPost("prospects/ensure-landings")]
+    public async Task<IActionResult> EnsureLandings([FromBody] EnsureLandingsRequest? req)
+    {
+        try
+        {
+            return Ok(await _svc.EnsurePartnerLandingsAsync(
+                req?.ProspectIds,
+                req?.PrepareDrafts ?? false,
+                req?.DryRun ?? false,
+                Actor()));
+        }
+        catch (Exception ex) { return BadRequest(new { error = ex.Message }); }
+    }
+
     [HttpGet("queue")]
     public async Task<IActionResult> Queue([FromQuery] string? status) =>
         Ok(await _svc.ListQueueAsync(status));
@@ -734,4 +752,12 @@ public class ResearchContactsBulkRequest
 public class ResearchContactNeededRequest
 {
     public int? Max { get; set; }
+}
+
+public class EnsureLandingsRequest
+{
+    public IEnumerable<string>? ProspectIds { get; set; }
+    /// <summary>When true, also create first-contact drafts (status draft). Never sends.</summary>
+    public bool PrepareDrafts { get; set; }
+    public bool DryRun { get; set; }
 }

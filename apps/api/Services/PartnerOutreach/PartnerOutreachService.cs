@@ -82,6 +82,15 @@ public interface IPartnerOutreachService
     /// </summary>
     Task<object> SetManualContactAsync(string prospectId, ManualContactRequest req, string actor);
     /// <summary>
+    /// Idempotent backfill: mint PartnerCode/LandingUrl for prospects missing them.
+    /// Optionally prepare first-contact drafts (status draft only — never sends).
+    /// </summary>
+    Task<object> EnsurePartnerLandingsAsync(
+        IEnumerable<string>? prospectIds,
+        bool prepareDrafts,
+        bool dryRun,
+        string actor);
+    /// <summary>
     /// Increment attribution counters on a prospect matched by PartnerCode.
     /// eventType: signup | activated | paid
     /// Active user = Discover started (discover_started) after partner referral signup.
@@ -148,8 +157,6 @@ public sealed partial class PartnerOutreachService : IPartnerOutreachService
         prospect.CampaignId = string.IsNullOrWhiteSpace(prospect.CampaignId)
             ? MarketCampaignCatalog.CampaignId(prospect.Country, prospect.Metro, prospect.Mode)
             : prospect.CampaignId.Trim();
-        if (string.IsNullOrWhiteSpace(prospect.LandingUrl) && !string.IsNullOrWhiteSpace(prospect.PartnerCode))
-            prospect.LandingUrl = "https://gettrainmate.com" + MarketCampaignCatalog.PartnerPath(prospect.Country, prospect.Metro, prospect.PartnerCode);
         if (string.IsNullOrWhiteSpace(prospect.ProspectType))
             prospect.ProspectType = "organization";
 
@@ -192,6 +199,13 @@ public sealed partial class PartnerOutreachService : IPartnerOutreachService
             PartnerCrmLifecycle.NormalizeAcquisitionDimensions(duplicate);
             return duplicate;
         }
+
+        // Same landing mint as discovery — required before Prepare draft can succeed.
+        var reservedCodes = existingProspects
+            .Select(x => x.PartnerCode)
+            .Where(c => !string.IsNullOrWhiteSpace(c))
+            .Select(c => c!);
+        MarketCampaignCatalog.EnsurePartnerLandingIdentity(prospect, reservedCodes);
 
         prospect.CreatedAt = DateTime.UtcNow;
         prospect.FirstDiscoveredAt ??= prospect.CreatedAt;
@@ -423,6 +437,18 @@ public sealed partial class PartnerOutreachService : IPartnerOutreachService
                 MaxFollowUps = 2,
             };
             await _db.SaveAsync(campaign);
+        }
+        // Mint missing landing identity (manual Add prospect historically skipped this).
+        // Idempotent: never changes an existing PartnerCode / LandingUrl.
+        if (string.IsNullOrWhiteSpace(p.LandingUrl) || string.IsNullOrWhiteSpace(p.PartnerCode))
+        {
+            var reserved = (await ListProspectsAsync(null))
+                .Where(x => !string.Equals(x.ProspectId, p.ProspectId, StringComparison.Ordinal))
+                .Select(x => x.PartnerCode)
+                .Where(c => !string.IsNullOrWhiteSpace(c))
+                .Select(c => c!);
+            if (MarketCampaignCatalog.EnsurePartnerLandingIdentity(p, reserved))
+                await _db.SaveAsync(p);
         }
         if (string.IsNullOrWhiteSpace(p.LandingUrl) || string.IsNullOrWhiteSpace(p.PartnerCode))
             throw new InvalidOperationException("Partner landing URL and code are required.");
@@ -4029,6 +4055,134 @@ public sealed partial class PartnerOutreachService : IPartnerOutreachService
         {
             _log.LogDebug(ex, "Domain contact cache save skipped for {Host}", host);
         }
+    }
+
+    public async Task<object> EnsurePartnerLandingsAsync(
+        IEnumerable<string>? prospectIds,
+        bool prepareDrafts,
+        bool dryRun,
+        string actor)
+    {
+        var idFilter = prospectIds?
+            .Where(id => !string.IsNullOrWhiteSpace(id))
+            .Select(id => id.Trim())
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        var all = await ListProspectsAsync(null);
+        var reserved = all
+            .Select(p => p.PartnerCode)
+            .Where(c => !string.IsNullOrWhiteSpace(c))
+            .Select(c => c!)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        var targets = all
+            .Where(p => idFilter == null || idFilter.Count == 0 || idFilter.Contains(p.ProspectId))
+            .Where(p => string.IsNullOrWhiteSpace(p.PartnerCode) || string.IsNullOrWhiteSpace(p.LandingUrl))
+            .OrderByDescending(p => p.CreatedAt)
+            .ToList();
+
+        var minted = new List<object>();
+        var draftResults = new List<object>();
+        var errors = new List<object>();
+        var skippedExisting = all.Count(p =>
+            (idFilter == null || idFilter.Count == 0 || idFilter.Contains(p.ProspectId))
+            && !string.IsNullOrWhiteSpace(p.PartnerCode)
+            && !string.IsNullOrWhiteSpace(p.LandingUrl));
+
+        foreach (var p in targets)
+        {
+            try
+            {
+                var beforeCode = p.PartnerCode;
+                var beforeUrl = p.LandingUrl;
+                var changed = MarketCampaignCatalog.EnsurePartnerLandingIdentity(p, reserved);
+                if (!string.IsNullOrWhiteSpace(p.PartnerCode))
+                    reserved.Add(p.PartnerCode);
+                if (!changed)
+                    continue;
+                if (!dryRun)
+                    await _db.SaveAsync(p);
+                minted.Add(new
+                {
+                    prospectId = p.ProspectId,
+                    organizationName = p.OrganizationName,
+                    partnerCode = p.PartnerCode,
+                    landingUrl = p.LandingUrl,
+                    previousPartnerCode = beforeCode,
+                    previousLandingUrl = beforeUrl,
+                    dryRun,
+                });
+            }
+            catch (Exception ex)
+            {
+                errors.Add(new { prospectId = p.ProspectId, organizationName = p.OrganizationName, error = ex.Message });
+            }
+        }
+
+        if (prepareDrafts)
+        {
+            var draftTargets = all
+                .Where(p => idFilter == null || idFilter.Count == 0 || idFilter.Contains(p.ProspectId))
+                .Where(p => ContactDiscoveryRules.HasUsableEmail(p)
+                    && (p.QualificationScore >= PartnerOutreachRules.DefaultMinAcquisitionScore
+                        || p.AcquisitionScore >= PartnerOutreachRules.DefaultMinAcquisitionScore)
+                    && p.LastContactedAt == null
+                    && !string.IsNullOrWhiteSpace(p.PartnerCode)
+                    && !string.IsNullOrWhiteSpace(p.LandingUrl))
+                .ToList();
+
+            var queue = await ListQueueAsync(null);
+            foreach (var p in draftTargets)
+            {
+                var hasDraft = queue.Any(q =>
+                    string.Equals(q.ProspectId, p.ProspectId, StringComparison.Ordinal)
+                    && q.FollowUpNumber == 0
+                    && q.Status is "draft" or "approved" or "queued");
+                if (hasDraft)
+                {
+                    draftResults.Add(new { prospectId = p.ProspectId, organizationName = p.OrganizationName, status = "already_draft" });
+                    continue;
+                }
+                if (dryRun)
+                {
+                    draftResults.Add(new { prospectId = p.ProspectId, organizationName = p.OrganizationName, status = "would_prepare" });
+                    continue;
+                }
+                try
+                {
+                    var item = await CreateDraftAndQueuePreviewAsync(p.ProspectId, Partner001Id);
+                    draftResults.Add(new
+                    {
+                        prospectId = p.ProspectId,
+                        organizationName = p.OrganizationName,
+                        status = "draft",
+                        queueId = item.QueueId,
+                        partnerUrl = item.PartnerUrl,
+                    });
+                }
+                catch (Exception ex)
+                {
+                    draftResults.Add(new { prospectId = p.ProspectId, organizationName = p.OrganizationName, status = "error", error = ex.Message });
+                }
+            }
+        }
+
+        _log.LogInformation(
+            "EnsurePartnerLandings actor={Actor} missing={Missing} minted={Minted} drafts={Drafts} dryRun={DryRun}",
+            actor, targets.Count, minted.Count, draftResults.Count, dryRun);
+
+        return new
+        {
+            ok = true,
+            dryRun,
+            prepareDrafts,
+            missingLandingCount = targets.Count,
+            alreadyHadLandingCount = skippedExisting,
+            mintedCount = minted.Count,
+            minted,
+            draftResults,
+            errors,
+        };
     }
 
     public async Task<object> SetManualContactAsync(string prospectId, ManualContactRequest req, string actor)
