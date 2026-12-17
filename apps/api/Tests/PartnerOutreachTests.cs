@@ -313,11 +313,82 @@ public class PartnerOutreachTests
     }
 
     [Fact]
-    public void SanitizePitchAngle_keeps_safe_notes_and_drops_forbidden()
+    public void SanitizePitchAngle_never_returns_crm_notes_for_outbound_copy()
     {
-        Assert.Equal("Tier 1 pickleball club", PartnerEmailMime.SanitizePitchAngle("Tier 1 pickleball club"));
+        Assert.Null(PartnerEmailMime.SanitizePitchAngle("Tier 1 pickleball club"));
         Assert.Null(PartnerEmailMime.SanitizePitchAngle("TRAIN-mode partnership pitch"));
         Assert.Null(PartnerEmailMime.SanitizePitchAngle("[Manual contact] ignored"));
+        Assert.Null(PartnerEmailMime.SanitizePitchAngle(
+            "Tier 2 running club spring training, Washington DC. Pitch angle: Spring trainees find partners."));
+    }
+
+    [Fact]
+    public void RenderDefault_never_injects_internal_pitch_angle_notes()
+    {
+        var notes =
+            "Tier 2 running club spring training, Washington DC. Pitch angle: Spring trainees find partners for Saturday long runs and midweek workouts. TRAIN-led first-contact draft only. Ready queue, do not send, Automatic OFF.";
+        var copy = PartnerEmailMime.RenderDefault(
+            "DC Road Runners",
+            "https://gettrainmate.com/partners/us/washington-dc/us-washington-dc-dc-road-runners",
+            "us-washington-dc-dc-road-runners",
+            "https://gettrainmate.com/email/unsubscribe?t=abc",
+            "Washington, DC",
+            "Washington DC",
+            "en",
+            notes: notes);
+        Assert.DoesNotContain("Tier 2", copy.Text, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("Pitch angle", copy.Text, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("TRAIN-led", copy.Text, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("Ready queue", copy.Text, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("Automatic OFF", copy.Text, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("Tier 2", copy.Html, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("You can try GetTrainMate", copy.Text, StringComparison.Ordinal);
+        Assert.Contains("ref=us-washington-dc-dc-road-runners", copy.Text, StringComparison.Ordinal);
+        Assert.Contains(
+            "thought it could be useful for DC Road Runners.\n\nYou can try GetTrainMate",
+            copy.Text,
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void StripLeakedInternalNotes_removes_note_preserves_link_and_subject_context()
+    {
+        var notes =
+            "Tier 2 running club spring training, Washington DC. Pitch angle: Spring trainees find partners for Saturday long runs. TRAIN-led first-contact draft only.";
+        var leaked = PartnerEmailMime.RenderDefault(
+            "DC Road Runners",
+            "https://gettrainmate.com/partners/us/washington-dc/us-washington-dc-dc-road-runners",
+            "us-washington-dc-dc-road-runners",
+            "https://gettrainmate.com/email/unsubscribe?t=abc",
+            "Washington, DC",
+            "Washington DC",
+            "en");
+        // Simulate the pre-fix leak by inserting the truncated note between blurb and CTA.
+        var truncated = notes.Length > 180 ? notes[..177].TrimEnd() + "..." : notes;
+        var leakyText = leaked.Text.Replace(
+            "thought it could be useful for DC Road Runners.\n\nYou can try GetTrainMate",
+            $"thought it could be useful for DC Road Runners.\n\n{truncated}\n\nYou can try GetTrainMate",
+            StringComparison.Ordinal);
+        var leakyHtml = leaked.Html.Replace(
+            "thought it could be useful for DC Road Runners.</p><p>You can try GetTrainMate",
+            $"thought it could be useful for DC Road Runners.</p><p>{System.Net.WebUtility.HtmlEncode(truncated)}</p><p>You can try GetTrainMate",
+            StringComparison.Ordinal);
+
+        Assert.True(PartnerEmailMime.LooksLikeInternalCrmNote(truncated));
+        var (fixedText, fixedHtml, changed) = PartnerEmailMime.StripLeakedInternalNotes(leakyText, leakyHtml);
+        Assert.True(changed);
+        Assert.DoesNotContain("Tier 2", fixedText, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("Pitch angle", fixedText, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("ref=us-washington-dc-dc-road-runners", fixedText, StringComparison.Ordinal);
+        Assert.Contains(
+            "thought it could be useful for DC Road Runners.\n\nYou can try GetTrainMate",
+            fixedText,
+            StringComparison.Ordinal);
+        Assert.DoesNotContain("Tier 2", fixedHtml, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("ref=us-washington-dc-dc-road-runners", fixedHtml, StringComparison.Ordinal);
+
+        var again = PartnerEmailMime.StripLeakedInternalNotes(fixedText, fixedHtml);
+        Assert.False(again.Changed);
     }
 
     [Fact]

@@ -307,6 +307,21 @@ public class AdminPartnerOutreachController : ControllerBase
         catch (Exception ex) { return BadRequest(new { error = ex.Message }); }
     }
 
+    /// <summary>
+    /// Strip leaked internal CRM note lines from unsent Ready drafts. Never sends. Never touches Sent.
+    /// </summary>
+    [HttpPost("queue/strip-leaked-internal-notes")]
+    public async Task<IActionResult> StripLeakedInternalNotes([FromBody] StripLeakedNotesRequest? req)
+    {
+        try
+        {
+            return Ok(await _svc.StripLeakedInternalNotesFromUnsentDraftsAsync(
+                Actor(),
+                req?.DryRun ?? false));
+        }
+        catch (Exception ex) { return BadRequest(new { error = ex.Message }); }
+    }
+
     [HttpGet("queue")]
     public async Task<IActionResult> Queue([FromQuery] string? status) =>
         Ok(await _svc.ListQueueAsync(status));
@@ -759,5 +774,11 @@ public class EnsureLandingsRequest
     public IEnumerable<string>? ProspectIds { get; set; }
     /// <summary>When true, also create first-contact drafts (status draft). Never sends.</summary>
     public bool PrepareDrafts { get; set; }
+    public bool DryRun { get; set; }
+}
+
+public class StripLeakedNotesRequest
+{
+    /// <summary>When true, report matches only — no writes.</summary>
     public bool DryRun { get; set; }
 }

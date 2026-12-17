@@ -91,6 +91,11 @@ public interface IPartnerOutreachService
         bool dryRun,
         string actor);
     /// <summary>
+    /// Strips leaked internal CRM note lines from unsent Ready drafts (draft/approved).
+    /// Does not send. Does not modify Sent records. Preserves recipient/subject/partner URL.
+    /// </summary>
+    Task<object> StripLeakedInternalNotesFromUnsentDraftsAsync(string actor, bool dryRun = false);
+    /// <summary>
     /// Increment attribution counters on a prospect matched by PartnerCode.
     /// eventType: signup | activated | paid
     /// Active user = Discover started (discover_started) after partner referral signup.
@@ -4182,6 +4187,95 @@ public sealed partial class PartnerOutreachService : IPartnerOutreachService
             minted,
             draftResults,
             errors,
+        };
+    }
+
+    public async Task<object> StripLeakedInternalNotesFromUnsentDraftsAsync(string actor, bool dryRun = false)
+    {
+        var queue = await ListQueueAsync(null);
+        var candidates = queue
+            .Where(q =>
+                q.FollowUpNumber == 0
+                && q.SentAt == null
+                && string.IsNullOrWhiteSpace(q.SesMessageId)
+                && q.Status is "draft" or "approved" or "approved_for_next_send")
+            .ToList();
+
+        var repaired = new List<object>();
+        var unchanged = 0;
+        foreach (var item in candidates)
+        {
+            var (newText, newHtml, changed) = PartnerEmailMime.StripLeakedInternalNotes(item.BodyText, item.BodyHtml);
+            if (!changed)
+            {
+                unchanged++;
+                continue;
+            }
+
+            var beforeRecipient = item.Recipient;
+            var beforeSubject = item.Subject;
+            var beforeUrl = item.PartnerUrl;
+            var beforeStatus = item.Status;
+
+            if (dryRun)
+            {
+                repaired.Add(new
+                {
+                    queueId = item.QueueId,
+                    organizationName = item.OrganizationName,
+                    recipient = item.Recipient,
+                    status = item.Status,
+                    dryRun = true,
+                });
+                continue;
+            }
+
+            item.BodyText = newText;
+            item.BodyHtml = newHtml;
+            item.Fingerprint = PartnerOutreachRules.Fingerprint(
+                item.Recipient, item.Subject, item.BodyText, item.PartnerUrl, item.CampaignId);
+            item.MessageVersion = Math.Max(1, item.MessageVersion) + 1;
+            await _db.SaveAsync(item);
+
+            if (!string.IsNullOrWhiteSpace(item.ApprovalId))
+            {
+                var approval = await _db.LoadAsync<PartnerApproval>(item.ApprovalId);
+                if (approval != null)
+                {
+                    approval.BodyText = item.BodyText;
+                    approval.Fingerprint = item.Fingerprint;
+                    await _db.SaveAsync(approval);
+                }
+            }
+
+            await TryAuditAsync(actor, "strip_leaked_internal_notes", "queue", item.QueueId,
+                new { beforeRecipient, beforeSubject, beforeUrl, beforeStatus },
+                new { item.Recipient, item.Subject, item.PartnerUrl, item.Status, item.Fingerprint, item.MessageVersion });
+
+            repaired.Add(new
+            {
+                queueId = item.QueueId,
+                organizationName = item.OrganizationName,
+                recipient = item.Recipient,
+                status = item.Status,
+                partnerUrl = item.PartnerUrl,
+                subject = item.Subject,
+                dryRun = false,
+            });
+        }
+
+        _log.LogInformation(
+            "StripLeakedInternalNotes actor={Actor} candidates={Candidates} repaired={Repaired} unchanged={Unchanged} dryRun={DryRun}",
+            actor, candidates.Count, repaired.Count, unchanged, dryRun);
+
+        return new
+        {
+            ok = true,
+            dryRun,
+            candidateCount = candidates.Count,
+            repairedCount = repaired.Count,
+            unchangedCount = unchanged,
+            repaired,
         };
     }
 

@@ -90,7 +90,10 @@ public static class PartnerEmailMime
         var kind = !string.IsNullOrWhiteSpace(prospectKind)
             ? prospectKind.Trim().ToUpperInvariant()
             : PartnerCrmLifecycle.NormalizeProspectKind(organizationType);
-        var pitchAngle = SanitizePitchAngle(notes);
+        // CRM notes (tier, pitch angle, cautions, source) must never enter outbound copy.
+        // Pitch personalization belongs in human-edited drafts, not verbatim note injection.
+        _ = notes;
+        var pitchAngle = (string?)null;
 
         // Brand-led only — never personal founder identity or partnership pitch.
         _ = partnerCode;
@@ -161,18 +164,103 @@ public static class PartnerEmailMime
             p.Notes);
     }
 
-    /// <summary>First-line commercial note for draft copy when present and safe.</summary>
+    /// <summary>
+    /// CRM notes must never be injected into outbound email subject/body.
+    /// Always returns null; kept for call-site compatibility and tests.
+    /// </summary>
     public static string? SanitizePitchAngle(string? notes)
     {
-        if (string.IsNullOrWhiteSpace(notes)) return null;
-        var line = notes.Trim().Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .FirstOrDefault(l => !l.StartsWith('['));
-        if (string.IsNullOrWhiteSpace(line)) return null;
-        if (Regex.IsMatch(line, "TRAIN-mode|not dating-first|partnership|founder", RegexOptions.IgnoreCase))
-            return null;
-        line = Regex.Replace(line, @"\s+", " ").Trim();
-        if (line.Length > 180) line = line[..177].TrimEnd() + "...";
-        return line;
+        _ = notes;
+        return null;
+    }
+
+    /// <summary>True when a paragraph looks like an internal CRM annotation (tier / pitch angle / ops instructions).</summary>
+    public static bool LooksLikeInternalCrmNote(string? line)
+    {
+        if (string.IsNullOrWhiteSpace(line)) return false;
+        return Regex.IsMatch(
+            line,
+            @"\bTier\s*\d\b|Pitch\s*angle\s*:|TRAIN-led|TRAIN-mode|Ready\s+queue|Automatic\s+OFF|do not send|do not claim|\[Manual contact|not dating-first|partnership|founder",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    }
+
+    /// <summary>
+    /// Removes a leaked internal CRM note paragraph from unsent draft text/html.
+    /// Preserves surrounding brand copy and the partner landing link.
+    /// </summary>
+    public static (string Text, string Html, bool Changed) StripLeakedInternalNotes(string? bodyText, string? bodyHtml)
+    {
+        var text = bodyText ?? "";
+        var html = bodyHtml ?? "";
+        var nextText = StripLeakedInternalNoteFromText(text);
+        var nextHtml = StripLeakedInternalNoteFromHtml(html);
+        var changed = !string.Equals(text, nextText, StringComparison.Ordinal)
+                      || !string.Equals(html, nextHtml, StringComparison.Ordinal);
+        return (nextText, nextHtml, changed);
+    }
+
+    public static string StripLeakedInternalNoteFromText(string text)
+    {
+        if (string.IsNullOrEmpty(text)) return text ?? "";
+        text = ReplaceInternalNoteBridge(
+            text,
+            @"(thought it could be useful for .+?\.)(\r?\n\r?\n)(?!You can try GetTrainMate)(.+?)(\r?\n\r?\n)(You can try GetTrainMate)",
+            keepGroup1: 1, keepGroupCta: 5);
+        text = ReplaceInternalNoteBridge(
+            text,
+            @"(pensamos que podría ser útil para .+?\.)(\r?\n\r?\n)(?!Pueden probar GetTrainMate)(.+?)(\r?\n\r?\n)(Pueden probar GetTrainMate)",
+            keepGroup1: 1, keepGroupCta: 5);
+        text = ReplaceInternalNoteBridge(
+            text,
+            @"(подумали, что это может быть полезно для .+?\.)(\r?\n\r?\n)(?!Вы можете попробовать GetTrainMate)(.+?)(\r?\n\r?\n)(Вы можете попробовать GetTrainMate)",
+            keepGroup1: 1, keepGroupCta: 5);
+        return text;
+    }
+
+    public static string StripLeakedInternalNoteFromHtml(string html)
+    {
+        if (string.IsNullOrEmpty(html)) return html ?? "";
+        html = ReplaceInternalNoteHtmlBridge(
+            html,
+            @"(thought it could be useful for .+?\.</p>)\s*<p>(.+?)</p>\s*(<p>You can try GetTrainMate)",
+            noteGroup: 2);
+        html = ReplaceInternalNoteHtmlBridge(
+            html,
+            @"(pensamos que podría ser útil para .+?\.</p>)\s*<p>(.+?)</p>\s*(<p>Pueden probar GetTrainMate)",
+            noteGroup: 2);
+        html = ReplaceInternalNoteHtmlBridge(
+            html,
+            @"(подумали, что это может быть полезно для .+?\.</p>)\s*<p>(.+?)</p>\s*(<p>Вы можете попробовать GetTrainMate)",
+            noteGroup: 2);
+        return html;
+    }
+
+    static string ReplaceInternalNoteBridge(string text, string pattern, int keepGroup1, int keepGroupCta)
+    {
+        return Regex.Replace(
+            text,
+            pattern,
+            m =>
+            {
+                var note = m.Groups[3].Value;
+                if (!LooksLikeInternalCrmNote(note)) return m.Value;
+                return m.Groups[keepGroup1].Value + m.Groups[2].Value + m.Groups[keepGroupCta].Value;
+            },
+            RegexOptions.Singleline | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    }
+
+    static string ReplaceInternalNoteHtmlBridge(string html, string pattern, int noteGroup)
+    {
+        return Regex.Replace(
+            html,
+            pattern,
+            m =>
+            {
+                var note = WebUtility.HtmlDecode(m.Groups[noteGroup].Value);
+                if (!LooksLikeInternalCrmNote(note)) return m.Value;
+                return m.Groups[1].Value + m.Groups[3].Value;
+            },
+            RegexOptions.Singleline | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
     }
 
     static (string Subject, string Text) RenderEnglishByKind(
