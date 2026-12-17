@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-11-25",
+  "updatedAt": "2026-12-17",
   "strategyLock": {
     "status": "REVIEWED",
     "startedEt": "2026-08-24",
@@ -286,6 +286,26 @@
       "customers": 0,
       "outcome": "PUBLISHED",
       "notes": "Wed rotation; Admin SES 010001a2130721bb-…; cold pod needed AWS CLI v2 + npm ignore-scripts deps before runner succeeded"
+    },
+    {
+      "date": "2026-12-17",
+      "channel": "owned_social",
+      "platform": "facebook+instagram",
+      "market": "international",
+      "mode": "TRAIN",
+      "language": "ru",
+      "hook": "train-ru-trenirovochniy-partner",
+      "destination": "/signup",
+      "campaign": "owned-train-ru-20261217",
+      "contentId": "train-ru-trenirovochniy-partner",
+      "facebookPostId": "1138684902641972_122146764872773778",
+      "instagramPostId": "18095702939698144",
+      "traffic": null,
+      "signups": 0,
+      "profiles": 0,
+      "customers": 0,
+      "outcome": "PUBLISHED",
+      "notes": "Admin SES 010001a284528572-…; cold pod lacked AWS CLI until inline install; first runner pass blocked on SSM/email claim"
     }
   ],
   "doNotRepeat": [
