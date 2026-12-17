@@ -18,6 +18,10 @@ export interface PasswordRuleResult {
 
 export const PASSWORD_SYMBOL_EXAMPLES = '! @ # $ % ^ & * ? _ -';
 
+/** Plain-language summary shown under the password field before/while typing. Matches Cognito. */
+export const PASSWORD_POLICY_SUMMARY =
+  '8+ characters with an uppercase letter, a lowercase letter, a number, and a symbol (e.g. ! @ # $).';
+
 export function evaluatePasswordRules(password: string): PasswordRuleResult[] {
   return [
     {

@@ -3,10 +3,19 @@ import {
   evaluatePasswordRules,
   getPasswordPolicyError,
   isPasswordPolicySatisfied,
+  PASSWORD_POLICY_SUMMARY,
 } from './passwordPolicy';
 
 describe('passwordPolicy', () => {
-  it('marks only symbol unmet for "Train2026"', () => {
+  it('exposes a plain-language summary matching Cognito rules', () => {
+    expect(PASSWORD_POLICY_SUMMARY).toMatch(/8\+/);
+    expect(PASSWORD_POLICY_SUMMARY.toLowerCase()).toContain('uppercase');
+    expect(PASSWORD_POLICY_SUMMARY.toLowerCase()).toContain('lowercase');
+    expect(PASSWORD_POLICY_SUMMARY.toLowerCase()).toContain('number');
+    expect(PASSWORD_POLICY_SUMMARY.toLowerCase()).toContain('symbol');
+  });
+
+  it('marks only symbol unmet for "Train2026" (8+ but no symbol)', () => {
     const rules = evaluatePasswordRules('Train2026');
     const byId = Object.fromEntries(rules.map((r) => [r.id, r.met]));
     expect(byId).toEqual({
@@ -19,6 +28,24 @@ describe('passwordPolicy', () => {
     expect(isPasswordPolicySatisfied('Train2026')).toBe(false);
     expect(getPasswordPolicyError('Train2026')).toBe(
       'Add a symbol (like !, @, #, or $) to finish your password.'
+    );
+  });
+
+  it('names uppercase unmet inline', () => {
+    expect(getPasswordPolicyError('train2026!')).toBe(
+      'Add an uppercase letter (A–Z) to finish your password.'
+    );
+  });
+
+  it('names lowercase unmet inline', () => {
+    expect(getPasswordPolicyError('TRAIN2026!')).toBe(
+      'Add a lowercase letter (a–z) to finish your password.'
+    );
+  });
+
+  it('names number unmet inline', () => {
+    expect(getPasswordPolicyError('TrainMate!')).toBe(
+      'Add a number (0–9) to finish your password.'
     );
   });
 

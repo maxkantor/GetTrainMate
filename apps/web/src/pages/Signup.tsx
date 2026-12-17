@@ -33,7 +33,11 @@ import {
   mergeAndPersistAcquisition,
 } from '@/utils/acquisitionAttribution';
 import { setAuthReturn } from '@/utils/authReturn';
-import { evaluatePasswordRules, getPasswordPolicyError } from '@/utils/passwordPolicy';
+import {
+  evaluatePasswordRules,
+  getPasswordPolicyError,
+  PASSWORD_POLICY_SUMMARY,
+} from '@/utils/passwordPolicy';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -59,6 +63,7 @@ export const SignupPage: React.FC = () => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [passwordTouched, setPasswordTouched] = useState(false);
   const [error, setError] = useState('');
   const [submitResendUsername, setSubmitResendUsername] = useState<string | null>(null);
   const [failedRegistrationStatus, setFailedRegistrationStatus] = useState<string | null>(null);
@@ -460,24 +465,34 @@ export const SignupPage: React.FC = () => {
               label={t('auth.password')}
               type={showPassword ? 'text' : 'password'}
               value={password}
-              onFocus={() => emitSignupStartOnce(email)}
+              onFocus={() => {
+                setPasswordTouched(true);
+                emitSignupStartOnce(email);
+              }}
               onChange={(e) => {
                 const next = e.target.value;
                 setPassword(next);
+                setPasswordTouched(true);
                 emitSignupStartOnce(email);
+                // Live as-you-type: name unmet rules immediately (not only after submit).
                 setValidationErrors((prev) => {
-                  if (!prev.password) return prev;
-                  if (!next) return prev;
+                  if (!next) {
+                    const { password: _removed, ...rest } = prev;
+                    return rest;
+                  }
                   const nextPwErr = getPasswordPolicyError(next);
-                  if (!nextPwErr || prev.password === t('validation.passwordRequired')) {
+                  if (!nextPwErr) {
+                    if (!prev.password) return prev;
                     const { password: _removed, ...rest } = prev;
                     return rest;
                   }
                   return nextPwErr === prev.password ? prev : { ...prev, password: nextPwErr };
                 });
               }}
-              error={!!validationErrors.password}
-              helperText={validationErrors.password}
+              error={passwordTouched && !!validationErrors.password}
+              helperText={
+                passwordTouched && validationErrors.password ? validationErrors.password : undefined
+              }
               disabled={isLoading}
               margin="normal"
               autoComplete="new-password"
@@ -490,6 +505,7 @@ export const SignupPage: React.FC = () => {
                       edge="end"
                       disabled={isLoading}
                       size="small"
+                      data-testid="password-visibility-toggle"
                     >
                       {showPassword ? <VisibilityOff /> : <Visibility />}
                     </IconButton>
@@ -497,6 +513,15 @@ export const SignupPage: React.FC = () => {
                 ),
               }}
             />
+
+            <Typography
+              variant="caption"
+              color="text.secondary"
+              data-testid="password-policy-summary"
+              sx={{ display: 'block', mt: 0.25, mb: 0.5 }}
+            >
+              {PASSWORD_POLICY_SUMMARY}
+            </Typography>
 
             <Box
               component="ul"
@@ -514,7 +539,7 @@ export const SignupPage: React.FC = () => {
               }}
             >
               {evaluatePasswordRules(password).map((rule) => {
-                const showUnmetError = !!validationErrors.password && !rule.met;
+                const showUnmetError = passwordTouched && !!password && !rule.met;
                 return (
                   <Box
                     key={rule.id}
