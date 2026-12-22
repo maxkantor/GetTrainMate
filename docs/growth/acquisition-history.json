@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-11-25",
+  "updatedAt": "2026-12-22",
   "strategyLock": {
     "status": "REVIEWED",
     "startedEt": "2026-08-24",
@@ -286,6 +286,26 @@
       "customers": 0,
       "outcome": "PUBLISHED",
       "notes": "Wed rotation; Admin SES 010001a2130721bb-…; cold pod needed AWS CLI v2 + npm ignore-scripts deps before runner succeeded"
+    },
+    {
+      "date": "2026-12-22",
+      "channel": "owned_social",
+      "market": "global",
+      "country": null,
+      "mode": "VIBE",
+      "language": "en",
+      "hook": "New in town — find your people",
+      "destination": "/signup",
+      "campaign": "weekday_rotation",
+      "contentId": "vibe-en-new-in-town",
+      "facebookPostId": "1138684902641972_122147388794773778",
+      "instagramPostId": "18117795569196124",
+      "traffic": null,
+      "signups": 0,
+      "profiles": 0,
+      "customers": 0,
+      "outcome": "PUBLISHED",
+      "notes": "Runner publish OK; SES failed on AWS CLI v1 --cli-binary-format; recovered with compose-and-send after AWS CLI v2 install. SES 010001a29e12748b-c04e3b16-4ee0-4bea-a326-7c5d0520cd4e-000000"
     }
   ],
   "doNotRepeat": [
