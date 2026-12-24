@@ -138,6 +138,29 @@
         },
         "total_tokens": 1341
       }
+    },
+    {
+      "timestampUtc": "2026-12-24T14:07:46.938Z",
+      "model": "gpt-image-2.6-sunburst",
+      "size": "1024x1536",
+      "quality": "medium",
+      "mode": "TRAIN",
+      "contentId": "train-en-workout-partner",
+      "attempt": 1,
+      "costUsd": 0.03508,
+      "usage": {
+        "input_tokens": 224,
+        "input_tokens_details": {
+          "image_tokens": 0,
+          "text_tokens": 224
+        },
+        "output_tokens": 1132,
+        "output_tokens_details": {
+          "image_tokens": 1132,
+          "text_tokens": 0
+        },
+        "total_tokens": 1356
+      }
     }
   ]
 }
