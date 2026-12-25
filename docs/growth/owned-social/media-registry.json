@@ -1,6 +1,6 @@
 {
   "version": "2026-12-10-v1",
-  "updatedAtUtc": "2026-12-10T15:25:15.840Z",
+  "updatedAtUtc": "2026-12-25T14:07:34.526Z",
   "records": [
     {
       "recordId": "rejected-20261209-train",
@@ -385,6 +385,34 @@
         "approved-soccer-recovery"
       ],
       "fingerprints": null
+    },
+    {
+      "recordId": "pub-20261225-vibe-ru-kompaniya-v-gorode",
+      "createdAtUtc": "2026-12-25T14:07:34.526Z",
+      "status": "published",
+      "creativeId": "vibe-ru-kompaniya-v-gorode:20261225",
+      "isoDate": "20261225",
+      "mode": "VIBE",
+      "contentId": "vibe-ru-kompaniya-v-gorode",
+      "channels": [
+        "facebook",
+        "instagram"
+      ],
+      "facebookPostId": "1138684902641972_122147827148773778",
+      "instagramPostId": "17943678657410956",
+      "sourceIds": [
+        "openai:gpt-image-2.6-sunburst:5183d9500314"
+      ],
+      "fingerprints": {
+        "sha256": "5183d9500314becc6b2a49c3da613aeae8c162198ea33aa697aa046e35b5d4f4",
+        "dhashFull": "13288323b3628c90",
+        "dhashCore": "0d4c42436b649363",
+        "ahashCore": "84a6e0f8b8f0f930",
+        "width": 1080,
+        "height": 1350
+      },
+      "provider": "gpt-image-2.6-sunburst",
+      "modelId": "gpt-image-2.6-sunburst"
     }
   ]
 }

@@ -34,6 +34,7 @@
 | 2026-08-30 | 7 / 7 | Weekday owned social (automation) | NO |
 | 2026-08-31 | REVIEW | TRAIN×EN FB+IG (`…122130159662773778` / IG `18105309032166116`) | Owned-social click → `/signup` |
 | 2026-11-25 | post-lock | DATE×EN `date-en-active-singles` — FB `…122143900232773778` / IG `17919741333469590` | NO (cold pod: AWS CLI + deps; single runner pass) |
+| 2026-12-25 | post-lock | VIBE×RU `vibe-ru-kompaniya-v-gorode` — FB `…122147827148773778` / IG `17943678657410956` | NO (cold pod: AWS CLI missing → install v2; Admin SES `010001a2ad8812cb-…`) |
 
 ## Exploit / explore (70/30)
 
