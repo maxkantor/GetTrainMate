@@ -92,6 +92,8 @@ export const ApprovalsPanel: React.FC<PanelSharedProps & { initialStatus?: strin
     score?: number;
     min?: number;
   } | null>(null);
+  const [bounceConfirmItem, setBounceConfirmItem] = useState<PartnerQueueItem | null>(null);
+  const [bounceConfirmDetail, setBounceConfirmDetail] = useState<string>('');
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -277,10 +279,10 @@ export const ApprovalsPanel: React.FC<PanelSharedProps & { initialStatus?: strin
     }
   };
 
-  const sendOne = async (q: PartnerQueueItem, confirmOverride = false) => {
+  const sendOne = async (q: PartnerQueueItem, confirmOverride = false, confirmBounceHealth = false) => {
     const result = (await adminApiService.post(
       `${API}/queue/${encodeURIComponent(q.queueId)}/approve-and-send`,
-      { confirm: true, confirmOverride },
+      { confirm: true, confirmOverride, confirmBounceHealth },
     )) as {
       sent?: boolean;
       alreadySent?: boolean;
@@ -288,8 +290,10 @@ export const ApprovalsPanel: React.FC<PanelSharedProps & { initialStatus?: strin
       error?: string;
       sendError?: string;
       needsOverride?: boolean;
+      needsBounceConfirm?: boolean;
       acquisitionScore?: number;
       minAcquisitionScore?: number;
+      bounceHealth?: { ratePct?: number; thresholdPct?: number; sampleBounces?: number; sampleSends?: number; window?: string };
     };
 
     if (result?.needsOverride) {
@@ -300,6 +304,16 @@ export const ApprovalsPanel: React.FC<PanelSharedProps & { initialStatus?: strin
       });
       return { kind: 'override' as const };
     }
+    if (result?.needsBounceConfirm || result?.error === 'bounce_health_confirm_required') {
+      const h = result.bounceHealth;
+      setBounceConfirmDetail(
+        h
+          ? `${h.sampleBounces ?? '?'} / ${h.sampleSends ?? '?'} bounced in ${h.window || 'recent window'} (${h.ratePct ?? '?'}% vs ${h.thresholdPct ?? 8}% threshold).`
+          : 'Recent bounce rate is above the safety threshold.',
+      );
+      setBounceConfirmItem(q);
+      return { kind: 'bounce_confirm' as const };
+    }
     if (result?.alreadySent) return { kind: 'already' as const };
     if (result?.deferred) return { kind: 'deferred' as const };
     if (result?.sent === true) return { kind: 'sent' as const };
@@ -309,14 +323,18 @@ export const ApprovalsPanel: React.FC<PanelSharedProps & { initialStatus?: strin
     };
   };
 
-  const approveAndSendOne = async (q: PartnerQueueItem, confirmOverride = false) => {
+  const approveAndSendOne = async (
+    q: PartnerQueueItem,
+    confirmOverride = false,
+    confirmBounceHealth = false,
+  ) => {
     setBusy(true);
     setLastRun(null);
     onError(null);
     onNotice(null);
     try {
-      const outcome = await sendOne(q, confirmOverride);
-      if (outcome.kind === 'override') return;
+      const outcome = await sendOne(q, confirmOverride, confirmBounceHealth);
+      if (outcome.kind === 'override' || outcome.kind === 'bounce_confirm') return;
       if (outcome.kind === 'sent' || outcome.kind === 'already') {
         setLastRun({
           severity: 'success',
@@ -376,14 +394,19 @@ export const ApprovalsPanel: React.FC<PanelSharedProps & { initialStatus?: strin
           continue;
         }
         const outcome = await sendOne(row);
-        if (outcome.kind === 'override') {
+        if (outcome.kind === 'override' || outcome.kind === 'bounce_confirm') {
           blocked += 1;
-          reasonCounts.set('needs_override', (reasonCounts.get('needs_override') || 0) + 1);
-          setOverrideItem({
-            item: row,
-            score: undefined,
-            min: undefined,
-          });
+          reasonCounts.set(
+            outcome.kind === 'bounce_confirm' ? 'bounce_health_confirm_required' : 'needs_override',
+            (reasonCounts.get(outcome.kind === 'bounce_confirm' ? 'bounce_health_confirm_required' : 'needs_override') || 0) + 1,
+          );
+          if (outcome.kind === 'override') {
+            setOverrideItem({
+              item: row,
+              score: undefined,
+              min: undefined,
+            });
+          }
         } else if (outcome.kind === 'sent') sent += 1;
         else if (outcome.kind === 'already') alreadySent += 1;
         else if (outcome.kind === 'deferred') deferredCount += 1;
@@ -754,6 +777,31 @@ export const ApprovalsPanel: React.FC<PanelSharedProps & { initialStatus?: strin
             sx={{ fontWeight: 900 }}
           >
             SEND NOW
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      <Dialog open={!!bounceConfirmItem} onClose={() => setBounceConfirmItem(null)} maxWidth="xs" fullWidth>
+        <DialogTitle>Bounce health warning</DialogTitle>
+        <DialogContent>
+          <Typography>
+            {bounceConfirmDetail} Manual send is allowed after explicit confirm. Bounced addresses stay
+            suppressed and will not be mailed.
+          </Typography>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setBounceConfirmItem(null)}>Cancel</Button>
+          <Button
+            variant="contained"
+            color="warning"
+            disabled={busy || paused}
+            onClick={() => {
+              const q = bounceConfirmItem;
+              setBounceConfirmItem(null);
+              if (q) void approveAndSendOne(q, false, true);
+            }}
+          >
+            Confirm &amp; send
           </Button>
         </DialogActions>
       </Dialog>

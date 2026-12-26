@@ -38,8 +38,8 @@ public interface IPartnerOutreachService
     Task<List<PartnerThread>> ListThreadsAsync();
     Task<object> ConvertToPartnerAsync(string prospectId, string actor);
     Task<object> MarkInterestedAsync(string prospectId, string actor);
-    Task<object> ApproveAndSendAsync(string queueId, string actor, bool confirm, bool confirmOverride = false);
-    Task<object> BulkApproveAndSendAsync(IEnumerable<string> queueIds, string actor, bool confirm, bool confirmOverride = false);
+    Task<object> ApproveAndSendAsync(string queueId, string actor, bool confirm, bool confirmOverride = false, bool confirmBounceHealth = false);
+    Task<object> BulkApproveAndSendAsync(IEnumerable<string> queueIds, string actor, bool confirm, bool confirmOverride = false, bool confirmBounceHealth = false);
     Task<object> SendQueueItemByIdAsync(string queueId);
     Task<object> RescoreProspectAsync(string prospectId);
     Task<object> RescoreLowScoreProspectsAsync(int max = 50);
@@ -684,7 +684,7 @@ public sealed partial class PartnerOutreachService : IPartnerOutreachService
         return item;
     }
 
-    public async Task<object> ApproveAndSendAsync(string queueId, string actor, bool confirm, bool confirmOverride = false)
+    public async Task<object> ApproveAndSendAsync(string queueId, string actor, bool confirm, bool confirmOverride = false, bool confirmBounceHealth = false)
     {
         if (!confirm) throw new InvalidOperationException("Explicit confirmation is required.");
 
@@ -738,7 +738,20 @@ public sealed partial class PartnerOutreachService : IPartnerOutreachService
         }
 
         var gate = await BuildGateAsync(item, settings, scheduled: false);
+        gate.ManualOwnerSend = true;
+        gate.ConfirmBounceHealth = confirmBounceHealth;
         var code = PartnerOutreachRules.EvaluateSendGate(gate);
+        if (code == "bounce_health_confirm_required")
+        {
+            return new
+            {
+                approved = true,
+                sent = false,
+                needsBounceConfirm = true,
+                error = code,
+                bounceHealth = await BounceHealthPayloadAsync(settings),
+            };
+        }
         if (code == "daily_send_limit")
         {
             item.Status = "approved_for_next_send";
@@ -825,7 +838,7 @@ public sealed partial class PartnerOutreachService : IPartnerOutreachService
         await _db.SaveAsync(p);
     }
 
-    public async Task<object> BulkApproveAndSendAsync(IEnumerable<string> queueIds, string actor, bool confirm, bool confirmOverride = false)
+    public async Task<object> BulkApproveAndSendAsync(IEnumerable<string> queueIds, string actor, bool confirm, bool confirmOverride = false, bool confirmBounceHealth = false)
     {
         if (!confirm) throw new InvalidOperationException("Explicit confirmation is required.");
         var ids = queueIds.Where(x => !string.IsNullOrWhiteSpace(x)).Distinct(StringComparer.Ordinal).ToList();
@@ -926,6 +939,8 @@ public sealed partial class PartnerOutreachService : IPartnerOutreachService
                 }
 
                 var gate = await BuildGateAsync(fresh, settings, scheduled: false);
+                gate.ManualOwnerSend = true;
+                gate.ConfirmBounceHealth = confirmBounceHealth;
                 // Treat capacity locally so batch doesn't double-count SentToday mid-loop incorrectly
                 if (gate.SentToday + sent >= gate.DailyLimit)
                 {
@@ -1187,7 +1202,13 @@ public sealed partial class PartnerOutreachService : IPartnerOutreachService
         var todayEt = PartnerOutreachRules.EasternNowDate();
         var sentToday = all.Count(x => x.SentAt != null && PartnerOutreachRules.ToEasternDate(x.SentAt.Value) == todayEt);
         var current = PartnerOutreachRules.Fingerprint(item.Recipient, item.Subject, item.BodyText, item.PartnerUrl, item.CampaignId);
-        var bounceRate = settings.SentCount > 20 && settings.BounceCount / (double)settings.SentCount > 0.08;
+        var bounceHealth = PartnerOutreachRules.EvaluateBounceHealth(
+            all,
+            DateTime.UtcNow,
+            settings.SentCount,
+            settings.BounceCount,
+            settings.BounceHealthAcknowledgedAt);
+        var bounceRate = bounceHealth.Unsafe;
 
         // PARTNER-001 is the sole send identity. Market campaigns are discovery cohorts
         // and must not disable or cap automatic outreach.
@@ -1264,6 +1285,7 @@ public sealed partial class PartnerOutreachService : IPartnerOutreachService
             SentToday = sentToday,
             DailyLimit = dailyCap,
             UnsafeBounceHealth = bounceRate,
+            BounceHealthAcknowledged = bounceHealth.Acknowledged,
             OutreachMode = string.IsNullOrWhiteSpace(settings.OutreachMode) ? "off" : settings.OutreachMode,
             PauseAllOutreach = settings.PauseAllOutreach,
             TestRecipientsOnly = settings.TestRecipientsOnly,
@@ -2591,6 +2613,54 @@ public sealed partial class PartnerOutreachService : IPartnerOutreachService
             deliveredTracking = PartnerAudience.DeliveredTrackingStatus(Env("PARTNER_SES_CONFIGURATION_SET")),
             adminApprovalSends = !s.AutomaticSending,
             sendEnabled = !s.PauseAllOutreach && s.AutomaticSending,
+            bounceHealth = await BounceHealthPayloadAsync(s, queue),
+            bounceHealthAcknowledgedAt = s.BounceHealthAcknowledgedAt,
+            bounceHealthAcknowledgedBy = s.BounceHealthAcknowledgedBy,
+        };
+    }
+
+    async Task<object> BounceHealthPayloadAsync(PartnerOutreachSettingsRow settings, List<PartnerQueueItem>? queue = null)
+    {
+        queue ??= await ListQueueAsync(null);
+        var snap = PartnerOutreachRules.EvaluateBounceHealth(
+            queue,
+            DateTime.UtcNow,
+            settings.SentCount,
+            settings.BounceCount,
+            settings.BounceHealthAcknowledgedAt);
+        var status = snap.Acknowledged && snap.RateUnsafe
+            ? "acknowledged"
+            : snap.Unsafe
+                ? "paused"
+                : "ok";
+        return new
+        {
+            status,
+            window = snap.Window,
+            sampleSends = snap.SampleSends,
+            sampleBounces = snap.SampleBounces,
+            rate = Math.Round(snap.Rate, 4),
+            ratePct = Math.Round(snap.Rate * 100, 2),
+            threshold = snap.Threshold,
+            thresholdPct = Math.Round(snap.Threshold * 100, 2),
+            minSample = snap.MinSample,
+            windowDays = snap.WindowDays,
+            lastN = snap.LastN,
+            unsafePause = snap.Unsafe,
+            rateUnsafe = snap.RateUnsafe,
+            acknowledged = snap.Acknowledged,
+            acknowledgedAt = settings.BounceHealthAcknowledgedAt,
+            acknowledgedBy = settings.BounceHealthAcknowledgedBy,
+            lastBounceAt = snap.LastBounceAt,
+            lifetimeSentCount = snap.LifetimeSentCount,
+            lifetimeBounceCount = snap.LifetimeBounceCount,
+            lifetimeRatePct = Math.Round(snap.LifetimeRate * 100, 2),
+            queueBouncedCount = snap.QueueBouncedCount,
+            clearHint = snap.Unsafe
+                ? "Pause clears when the windowed bounce rate drops to 8% or below, or when you acknowledge this window. A newer bounce re-opens the pause."
+                : snap.Acknowledged
+                    ? "Acknowledged for the current bounce window. A newer bounce will pause again."
+                    : "Windowed bounce rate is within threshold.",
         };
     }
 
@@ -2633,6 +2703,11 @@ public sealed partial class PartnerOutreachService : IPartnerOutreachService
         if (patch.FollowUpsEnabled.HasValue) s.FollowUpsEnabled = patch.FollowUpsEnabled.Value;
         if (patch.SendQualifiedAutomatically.HasValue)
             s.SendQualifiedAutomatically = patch.SendQualifiedAutomatically.Value;
+        if (patch.AcknowledgeBounceHealth == true)
+        {
+            s.BounceHealthAcknowledgedAt = DateTime.UtcNow;
+            s.BounceHealthAcknowledgedBy = "owner";
+        }
         await _db.SaveAsync(s);
         return await GetOutreachSettingsAsync();
     }

@@ -419,6 +419,34 @@ export interface OutreachSettings {
   sesRemaining?: number | null;
   effectiveRemaining?: number;
   deliveredTracking?: string;
+  bounceHealth?: BounceHealthState;
+  bounceHealthAcknowledgedAt?: string | null;
+  bounceHealthAcknowledgedBy?: string | null;
+}
+
+export interface BounceHealthState {
+  status?: 'ok' | 'paused' | 'acknowledged' | string;
+  window?: string;
+  sampleSends?: number;
+  sampleBounces?: number;
+  rate?: number;
+  ratePct?: number;
+  threshold?: number;
+  thresholdPct?: number;
+  minSample?: number;
+  windowDays?: number;
+  lastN?: number;
+  unsafePause?: boolean;
+  rateUnsafe?: boolean;
+  acknowledged?: boolean;
+  acknowledgedAt?: string | null;
+  acknowledgedBy?: string | null;
+  lastBounceAt?: string | null;
+  lifetimeSentCount?: number;
+  lifetimeBounceCount?: number;
+  lifetimeRatePct?: number;
+  queueBouncedCount?: number;
+  clearHint?: string;
 }
 
 export interface DiscoveryJob {

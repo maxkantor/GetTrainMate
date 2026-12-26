@@ -39,7 +39,7 @@ public static class WhyNotSent
         {
             null => ReadyToSend,
             "dry_run" => DryRun,
-            "pause_all_outreach" or "bounce_health_pause" or "complaint_pause" => SafetyPaused,
+            "pause_all_outreach" or "bounce_health_pause" or "bounce_health_confirm_required" or "complaint_pause" => SafetyPaused,
             "missing_authorization_record" => ctx?.AutomaticQualifiedSend == true
                 ? AutomaticDisabled
                 : ManualApprovalRequired,

@@ -343,6 +343,9 @@ public class PartnerOutreachSettingsRow
     public bool AutoPrepareMessages { get; set; }
     public bool FollowUpsEnabled { get; set; }
     public bool SendQualifiedAutomatically { get; set; }
+    /// <summary>Owner acknowledged current bounce-health window. Cleared automatically by a newer bounce.</summary>
+    public DateTime? BounceHealthAcknowledgedAt { get; set; }
+    public string? BounceHealthAcknowledgedBy { get; set; }
     /// <summary>Last automatic acquisition run (UTC). Used for continuation / health.</summary>
     public DateTime? LastAutomaticRunAt { get; set; }
     /// <summary>Last prospect id processed for contact research in an automatic run.</summary>
@@ -372,6 +375,8 @@ public class PartnerOutreachSettingsPatch
     public bool? AutoPrepareMessages { get; set; }
     public bool? FollowUpsEnabled { get; set; }
     public bool? SendQualifiedAutomatically { get; set; }
+    /// <summary>When true, owner acknowledges the current bounce-health window. Does not send email.</summary>
+    public bool? AcknowledgeBounceHealth { get; set; }
 }
 
 [DynamoDBTable("gettrainmate-partner-inbound-dedupe")]

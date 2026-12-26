@@ -97,6 +97,120 @@ public class PartnerOutreachTests
     }
 
     [Fact]
+    public void Bounce_health_uses_recent_window_not_lifetime_rate()
+    {
+        var now = new DateTime(2026, 12, 26, 12, 0, 0, DateTimeKind.Utc);
+        var queue = new List<PartnerQueueItem>();
+        // Lifetime-looking history: 9 bounces / 112 sends would trip the old 8% lifetime rule.
+        for (var i = 0; i < 103; i++)
+        {
+            queue.Add(new PartnerQueueItem
+            {
+                QueueId = $"ok-{i}",
+                FollowUpNumber = 0,
+                Status = "delivered",
+                SentAt = now.AddDays(-40).AddMinutes(i),
+            });
+        }
+        for (var i = 0; i < 9; i++)
+        {
+            queue.Add(new PartnerQueueItem
+            {
+                QueueId = $"old-bounce-{i}",
+                FollowUpNumber = 0,
+                Status = "bounced",
+                SentAt = now.AddDays(-40).AddMinutes(200 + i),
+            });
+        }
+        // Recent last-50: 1 bounce / 50 = 2% — healthy.
+        for (var i = 0; i < 49; i++)
+        {
+            queue.Add(new PartnerQueueItem
+            {
+                QueueId = $"recent-ok-{i}",
+                FollowUpNumber = 0,
+                Status = "delivered",
+                SentAt = now.AddDays(-10).AddMinutes(i),
+            });
+        }
+        queue.Add(new PartnerQueueItem
+        {
+            QueueId = "recent-bounce",
+            FollowUpNumber = 0,
+            Status = "bounced",
+            SentAt = now.AddDays(-10).AddMinutes(80),
+        });
+
+        var snap = PartnerOutreachRules.EvaluateBounceHealth(queue, now, lifetimeSentCount: 112, lifetimeBounceCount: 9);
+        Assert.Equal(50, snap.SampleSends);
+        Assert.Equal(1, snap.SampleBounces);
+        Assert.True(snap.Rate < PartnerOutreachRules.BounceHealthThreshold);
+        Assert.False(snap.Unsafe);
+        Assert.True(snap.LifetimeRate > PartnerOutreachRules.BounceHealthThreshold);
+    }
+
+    [Fact]
+    public void Bounce_health_pauses_when_last_50_rate_exceeds_threshold()
+    {
+        var now = new DateTime(2026, 12, 26, 12, 0, 0, DateTimeKind.Utc);
+        var queue = new List<PartnerQueueItem>();
+        for (var i = 0; i < 43; i++)
+        {
+            queue.Add(new PartnerQueueItem
+            {
+                QueueId = $"ok-{i}",
+                FollowUpNumber = 0,
+                Status = "delivered",
+                SentAt = now.AddDays(-9).AddMinutes(i),
+            });
+        }
+        for (var i = 0; i < 7; i++)
+        {
+            queue.Add(new PartnerQueueItem
+            {
+                QueueId = $"b-{i}",
+                FollowUpNumber = 0,
+                Status = "bounced",
+                SentAt = now.AddDays(-9).AddMinutes(100 + i),
+            });
+        }
+        var snap = PartnerOutreachRules.EvaluateBounceHealth(queue, now);
+        Assert.Equal(50, snap.SampleSends);
+        Assert.Equal(7, snap.SampleBounces);
+        Assert.True(snap.Unsafe);
+        Assert.False(snap.Acknowledged);
+
+        var ack = PartnerOutreachRules.EvaluateBounceHealth(queue, now, acknowledgedAt: now);
+        Assert.True(ack.Acknowledged);
+        Assert.False(ack.Unsafe);
+    }
+
+    [Fact]
+    public void Manual_owner_send_requires_bounce_confirm_instead_of_hard_pause()
+    {
+        var ctx = BaseSendContext();
+        ctx.UnsafeBounceHealth = true;
+        Assert.Equal("bounce_health_pause", PartnerOutreachRules.EvaluateSendGate(ctx));
+
+        ctx.ManualOwnerSend = true;
+        Assert.Equal("bounce_health_confirm_required", PartnerOutreachRules.EvaluateSendGate(ctx));
+
+        ctx.ConfirmBounceHealth = true;
+        Assert.Null(PartnerOutreachRules.EvaluateSendGate(ctx));
+    }
+
+    [Fact]
+    public void Hard_bounce_recipient_stays_suppressed_even_when_bounce_health_confirmed()
+    {
+        var ctx = BaseSendContext();
+        ctx.UnsafeBounceHealth = true;
+        ctx.ManualOwnerSend = true;
+        ctx.ConfirmBounceHealth = true;
+        ctx.HardBounced = true;
+        Assert.Equal("suppressed", PartnerOutreachRules.EvaluateSendGate(ctx));
+    }
+
+    [Fact]
     public void Pause_all_blocks_send()
     {
         var ctx = new PartnerSendContext

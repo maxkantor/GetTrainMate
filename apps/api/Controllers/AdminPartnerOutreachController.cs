@@ -336,7 +336,7 @@ public class AdminPartnerOutreachController : ControllerBase
     [HttpPost("queue/{id}/approve-and-send")]
     public async Task<IActionResult> ApproveAndSend(string id, [FromBody] ConfirmRequest req)
     {
-        try { return Ok(await _svc.ApproveAndSendAsync(id, Actor(), req.Confirm, req.ConfirmOverride)); }
+        try { return Ok(await _svc.ApproveAndSendAsync(id, Actor(), req.Confirm, req.ConfirmOverride, req.ConfirmBounceHealth)); }
         catch (Exception ex) { return BadRequest(new { error = ex.Message }); }
     }
 
@@ -356,7 +356,8 @@ public class AdminPartnerOutreachController : ControllerBase
                 req.QueueIds ?? Array.Empty<string>(),
                 Actor(),
                 req.Confirm,
-                req.ConfirmOverride));
+                req.ConfirmOverride,
+                req.ConfirmBounceHealth));
         }
         catch (Exception ex) { return BadRequest(new { error = ex.Message }); }
     }
@@ -680,6 +681,7 @@ public class ConfirmRequest
 {
     public bool Confirm { get; set; }
     public bool ConfirmOverride { get; set; }
+    public bool ConfirmBounceHealth { get; set; }
 }
 
 public class BulkApproveRequest
@@ -687,6 +689,7 @@ public class BulkApproveRequest
     public IEnumerable<string>? QueueIds { get; set; }
     public bool Confirm { get; set; }
     public bool ConfirmOverride { get; set; }
+    public bool ConfirmBounceHealth { get; set; }
 }
 
 public class RescoreLowRequest

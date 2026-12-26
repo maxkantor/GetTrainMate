@@ -179,4 +179,44 @@ describe('Customer Acquisition secondary panels', () => {
     });
     expect(props.onNotice).toHaveBeenCalledWith('Settings saved');
   });
+
+  it('SettingsPanel shows bounce-health value, threshold, and acknowledge', async () => {
+    getMock.mockResolvedValue({
+      dailyLimit: 10,
+      pauseAllOutreach: false,
+      bounceHealth: {
+        status: 'paused',
+        window: 'last_50_sends',
+        sampleSends: 50,
+        sampleBounces: 7,
+        ratePct: 14,
+        thresholdPct: 8,
+        minSample: 20,
+        rateUnsafe: true,
+        unsafePause: true,
+        lifetimeBounceCount: 9,
+        lifetimeSentCount: 112,
+        lifetimeRatePct: 8.04,
+        queueBouncedCount: 11,
+        clearHint: 'Pause clears when the windowed bounce rate drops to 8% or below, or when you acknowledge this window.',
+      },
+    });
+    putMock.mockResolvedValue({
+      dailyLimit: 10,
+      pauseAllOutreach: false,
+      bounceHealth: { status: 'acknowledged', rateUnsafe: true, sampleSends: 50, sampleBounces: 7, ratePct: 14, thresholdPct: 8 },
+    });
+    const props = shared();
+    render(<SettingsPanel {...props} />);
+    expect(await screen.findByText(/Bounce health: PAUSED/i)).toBeInTheDocument();
+    expect(screen.getByText(/7 \/ 50 bounced \(14%\)/i)).toBeInTheDocument();
+    expect(screen.getByText(/threshold 8%/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Acknowledge bounce health/i }));
+    await waitFor(() => {
+      expect(putMock).toHaveBeenCalledWith(
+        expect.stringMatching(/\/settings/),
+        expect.objectContaining({ acknowledgeBounceHealth: true }),
+      );
+    });
+  });
 });

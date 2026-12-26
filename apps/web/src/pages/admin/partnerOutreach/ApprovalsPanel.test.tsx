@@ -89,6 +89,34 @@ describe('ApprovalsPanel — tabs and send controls', () => {
       expect(screen.getByText('Sent')).toBeInTheDocument();
     });
   });
+
+  it('manual send warns and requires confirm when bounce health is unsafe', async () => {
+    postMock.mockImplementation(async (url: string, body?: { confirmBounceHealth?: boolean }) => {
+      if (String(url).includes('/dedupe')) return { readyDraftsRetired: 0 };
+      if (String(url).includes('/approve-and-send')) {
+        if (body?.confirmBounceHealth) return { sent: true };
+        return {
+          sent: false,
+          needsBounceConfirm: true,
+          error: 'bounce_health_confirm_required',
+          bounceHealth: { sampleBounces: 7, sampleSends: 50, ratePct: 14, thresholdPct: 8, window: 'last_50_sends' },
+        };
+      }
+      return {};
+    });
+    render(<ApprovalsPanel {...props()} />);
+    await screen.findByText('Body Awareness Studio');
+    fireEvent.click(screen.getByRole('button', { name: /^Send$/i }));
+    expect(await screen.findByText(/Bounce health warning/i)).toBeInTheDocument();
+    expect(screen.getByText(/7 \/ 50 bounced/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Confirm & send/i }));
+    await waitFor(() => {
+      expect(postMock).toHaveBeenCalledWith(
+        expect.stringMatching(/queue\/q1\/approve-and-send/),
+        expect.objectContaining({ confirm: true, confirmBounceHealth: true }),
+      );
+    });
+  });
 });
 
 describe('ApprovalsPanel — failure label breakdown', () => {

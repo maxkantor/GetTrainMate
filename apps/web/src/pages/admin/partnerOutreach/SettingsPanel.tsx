@@ -121,6 +121,23 @@ export const SettingsPanel: React.FC<PanelSharedProps> = ({
     }
   };
 
+  const acknowledgeBounceHealth = async () => {
+    setSaving(true);
+    onError(null);
+    try {
+      const updated = (await adminApiService.put(`${API}/settings`, {
+        acknowledgeBounceHealth: true,
+      })) as OutreachSettings;
+      applyLocal(updated);
+      onNotice('Bounce health acknowledged — automatic pause cleared until the next bounce');
+      requestRefresh();
+    } catch (e: unknown) {
+      onError(e instanceof Error ? e.message : 'Failed to acknowledge bounce health');
+    } finally {
+      setSaving(false);
+    }
+  };
+
   if (loading && !settings) return <PanelSkeleton rows={4} />;
 
   return (
@@ -134,6 +151,49 @@ export const SettingsPanel: React.FC<PanelSharedProps> = ({
         {settings?.sentToday ?? 0} · REMAINING: {settings?.remaining ?? '—'} · SES REMAINING:{' '}
         {settings?.sesRemaining ?? '—'} · Delivered: {settings?.deliveredTracking || 'NOT TRACKED'}
       </Alert>
+
+      {settings?.bounceHealth && (
+        <Alert
+          severity={
+            settings.bounceHealth.status === 'paused'
+              ? 'error'
+              : settings.bounceHealth.status === 'acknowledged'
+                ? 'warning'
+                : 'success'
+          }
+          sx={{ mb: 2 }}
+        >
+          <Typography sx={{ fontWeight: 800, mb: 0.5 }}>
+            Bounce health: {(settings.bounceHealth.status || 'ok').toUpperCase()}
+          </Typography>
+          <Typography variant="body2">
+            Window {settings.bounceHealth.window || '—'} · {settings.bounceHealth.sampleBounces ?? 0} /{' '}
+            {settings.bounceHealth.sampleSends ?? 0} bounced ({settings.bounceHealth.ratePct ?? 0}%) ·
+            threshold {settings.bounceHealth.thresholdPct ?? 8}% · min sample{' '}
+            {settings.bounceHealth.minSample ?? 20}
+          </Typography>
+          <Typography variant="body2" sx={{ mt: 0.5 }}>
+            Lifetime counters (not the pause trigger): {settings.bounceHealth.lifetimeBounceCount ?? '—'} /{' '}
+            {settings.bounceHealth.lifetimeSentCount ?? '—'} ({settings.bounceHealth.lifetimeRatePct ?? '—'}
+            %) · queue bounced {settings.bounceHealth.queueBouncedCount ?? '—'}
+          </Typography>
+          <Typography variant="caption" display="block" sx={{ mt: 0.5 }}>
+            {settings.bounceHealth.clearHint}
+          </Typography>
+          {(settings.bounceHealth.status === 'paused' || settings.bounceHealth.rateUnsafe) &&
+            settings.bounceHealth.status !== 'acknowledged' && (
+              <Button
+                size="small"
+                variant="outlined"
+                sx={{ mt: 1 }}
+                disabled={saving}
+                onClick={() => void acknowledgeBounceHealth()}
+              >
+                Acknowledge bounce health
+              </Button>
+            )}
+        </Alert>
+      )}
 
       <Box sx={{ p: 2, border: '2px solid', borderColor: 'primary.main', borderRadius: 2, mb: 3 }}>
         <Typography sx={{ fontWeight: 800, mb: 1 }}>Automatic partner acquisition</Typography>

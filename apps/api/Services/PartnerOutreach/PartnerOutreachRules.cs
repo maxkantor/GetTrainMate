@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using GetTrainMate.Api.Models;
 
 namespace GetTrainMate.Api.Services.PartnerOutreach;
 
@@ -13,6 +14,10 @@ public static class PartnerOutreachRules
     public const string PartnerFromEmail = "admin@gettrainmate.com";
     public const string PartnerFromName = "GetTrainMate";
     public const string TemplateVersion = "partner-v5-2026-09-21";
+    public const double BounceHealthThreshold = 0.08;
+    public const int BounceHealthMinSample = 20;
+    public const int BounceHealthWindowDays = 7;
+    public const int BounceHealthLastN = 50;
 
     public static readonly string[] MojibakeMarkers = { "Â", "â€™", "â€œ", "â€", "â†’" };
 
@@ -166,8 +171,82 @@ public static class PartnerOutreachRules
         if (ctx.RecentlyContacted && !isFollowUp) return "recent_contact";
         if (ctx.AlreadyQueuedOrSentSameRecipient && !isFollowUp) return "duplicate_recipient";
         if (ctx.SentToday >= ctx.DailyLimit) return "daily_send_limit";
-        if (ctx.UnsafeBounceHealth) return "bounce_health_pause";
+        if (ctx.UnsafeBounceHealth)
+        {
+            // Owner-approved manual send: warn + explicit confirm. Automatic/dispatch stays hard-paused.
+            if (ctx.ManualOwnerSend)
+            {
+                if (ctx.BounceHealthAcknowledged || ctx.ConfirmBounceHealth)
+                    return null;
+                return "bounce_health_confirm_required";
+            }
+            return "bounce_health_pause";
+        }
         return null;
+    }
+
+    /// <summary>
+    /// Bounce health over a recent window: last 7 days of FO0 sends when the sample is large enough,
+    /// otherwise the last 50 FO0 sends. Lifetime counters are reported but do not trigger the pause.
+    /// </summary>
+    public static BounceHealthSnapshot EvaluateBounceHealth(
+        IEnumerable<PartnerQueueItem> queue,
+        DateTime utcNow,
+        int lifetimeSentCount = 0,
+        int lifetimeBounceCount = 0,
+        DateTime? acknowledgedAt = null)
+    {
+        var fo0 = queue
+            .Where(q => q.FollowUpNumber == 0 && q.SentAt != null)
+            .Select(q => new { Item = q, SentAt = AsUtc(q.SentAt!.Value) })
+            .OrderByDescending(x => x.SentAt)
+            .ToList();
+
+        var cutoff = utcNow.AddDays(-BounceHealthWindowDays);
+        var last7 = fo0.Where(x => x.SentAt >= cutoff).ToList();
+        string window;
+        List<(PartnerQueueItem Item, DateTime SentAt)> sample;
+        if (last7.Count >= BounceHealthMinSample)
+        {
+            window = "last_7_days";
+            sample = last7.Select(x => (x.Item, x.SentAt)).ToList();
+        }
+        else
+        {
+            window = last7.Count > 0 ? "last_50_sends_fallback" : "last_50_sends";
+            sample = fo0.Take(BounceHealthLastN).Select(x => (x.Item, x.SentAt)).ToList();
+        }
+
+        var sends = sample.Count;
+        var bounces = sample.Count(x => string.Equals(x.Item.Status, "bounced", StringComparison.OrdinalIgnoreCase));
+        var rate = sends > 0 ? bounces / (double)sends : 0;
+        var lastBounceAt = fo0
+            .Where(x => string.Equals(x.Item.Status, "bounced", StringComparison.OrdinalIgnoreCase))
+            .Select(x => (DateTime?)x.SentAt)
+            .FirstOrDefault();
+        var unsafeRate = sends >= BounceHealthMinSample && rate > BounceHealthThreshold;
+        var acknowledged = acknowledgedAt != null
+            && (lastBounceAt == null || AsUtc(acknowledgedAt.Value) >= lastBounceAt.Value);
+
+        return new BounceHealthSnapshot
+        {
+            Window = window,
+            SampleSends = sends,
+            SampleBounces = bounces,
+            Rate = rate,
+            Threshold = BounceHealthThreshold,
+            MinSample = BounceHealthMinSample,
+            WindowDays = BounceHealthWindowDays,
+            LastN = BounceHealthLastN,
+            Unsafe = unsafeRate && !acknowledged,
+            RateUnsafe = unsafeRate,
+            Acknowledged = acknowledged,
+            LastBounceAt = lastBounceAt,
+            LifetimeSentCount = lifetimeSentCount,
+            LifetimeBounceCount = lifetimeBounceCount,
+            QueueBouncedCount = fo0.Count(x => string.Equals(x.Item.Status, "bounced", StringComparison.OrdinalIgnoreCase)),
+            LifetimeRate = lifetimeSentCount > 0 ? lifetimeBounceCount / (double)lifetimeSentCount : 0,
+        };
     }
 
     public static bool ApprovalInvalidated(string storedFingerprint, string currentFingerprint)
@@ -202,6 +281,10 @@ public sealed class PartnerSendContext
     public int SentToday { get; set; }
     public int DailyLimit { get; set; } = PartnerOutreachRules.DefaultDailyLimit;
     public bool UnsafeBounceHealth { get; set; }
+    /// <summary>True for owner Approve &amp; Send / bulk manual send. Automatic dispatch stays hard-paused.</summary>
+    public bool ManualOwnerSend { get; set; }
+    public bool ConfirmBounceHealth { get; set; }
+    public bool BounceHealthAcknowledged { get; set; }
 
     /// <summary>Deprecated for send gates; kept for UI/backward compat.</summary>
     public string OutreachMode { get; set; } = "off";
@@ -243,6 +326,26 @@ public static class PartnerApprovalIdentity
     /// <summary>True when the approval row was created by a human owner/admin — never a system stamp.</summary>
     public static bool IsOwnerApproval(string? approver, string? status) =>
         !IsSystemApprover(approver) && !IsSystemApprovalStatus(status);
+}
+
+public sealed class BounceHealthSnapshot
+{
+    public string Window { get; set; } = "last_50_sends";
+    public int SampleSends { get; set; }
+    public int SampleBounces { get; set; }
+    public double Rate { get; set; }
+    public double Threshold { get; set; } = PartnerOutreachRules.BounceHealthThreshold;
+    public int MinSample { get; set; } = PartnerOutreachRules.BounceHealthMinSample;
+    public int WindowDays { get; set; } = PartnerOutreachRules.BounceHealthWindowDays;
+    public int LastN { get; set; } = PartnerOutreachRules.BounceHealthLastN;
+    public bool Unsafe { get; set; }
+    public bool RateUnsafe { get; set; }
+    public bool Acknowledged { get; set; }
+    public DateTime? LastBounceAt { get; set; }
+    public int LifetimeSentCount { get; set; }
+    public int LifetimeBounceCount { get; set; }
+    public int QueueBouncedCount { get; set; }
+    public double LifetimeRate { get; set; }
 }
 
 public sealed class AcquisitionScoreResult
