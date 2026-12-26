@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-11-25",
+  "updatedAt": "2026-12-26",
   "strategyLock": {
     "status": "REVIEWED",
     "startedEt": "2026-08-24",
@@ -286,6 +286,26 @@
       "customers": 0,
       "outcome": "PUBLISHED",
       "notes": "Wed rotation; Admin SES 010001a2130721bb-…; cold pod needed AWS CLI v2 + npm ignore-scripts deps before runner succeeded"
+    },
+    {
+      "date": "2026-12-26",
+      "channel": "owned_social",
+      "platform": "facebook+instagram",
+      "market": "SF Bay",
+      "mode": "DATE",
+      "language": "en",
+      "hook": "date-en-sf-bay",
+      "destination": "/signup",
+      "campaign": "owned-date-en",
+      "contentId": "date-en-sf-bay",
+      "facebookPostId": "1138684902641972_122147938478773778",
+      "instagramPostId": "18106635362556655",
+      "traffic": null,
+      "signups": 0,
+      "profiles": 0,
+      "customers": 0,
+      "outcome": "PUBLISHED",
+      "notes": "Fri weekday automation; Admin SES 010001a2b2abf442-…; initial fail: no AWS CLI + husky root npm install; recovered without product change"
     }
   ],
   "doNotRepeat": [
