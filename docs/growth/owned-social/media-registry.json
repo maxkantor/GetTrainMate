@@ -1,6 +1,6 @@
 {
   "version": "2026-12-10-v1",
-  "updatedAtUtc": "2026-12-10T15:25:15.840Z",
+  "updatedAtUtc": "2026-12-30T14:04:01.875Z",
   "records": [
     {
       "recordId": "rejected-20261209-train",
@@ -385,6 +385,34 @@
         "approved-soccer-recovery"
       ],
       "fingerprints": null
+    },
+    {
+      "recordId": "pub-20261230-date-en-sf-bay",
+      "createdAtUtc": "2026-12-30T14:04:01.875Z",
+      "status": "published",
+      "creativeId": "date-en-sf-bay:20261230",
+      "isoDate": "20261230",
+      "mode": "DATE",
+      "contentId": "date-en-sf-bay",
+      "channels": [
+        "facebook",
+        "instagram"
+      ],
+      "facebookPostId": "1138684902641972_122148387524773778",
+      "instagramPostId": "18122650534819159",
+      "sourceIds": [
+        "openai:gpt-image-2.6-sunburst:75f0eabc1175"
+      ],
+      "fingerprints": {
+        "sha256": "75f0eabc1175031b63b8e80e76866511459e13d81cb7aa52c9605bfadba35b20",
+        "dhashFull": "b673b5b333333323",
+        "dhashCore": "73f2262723633331",
+        "ahashCore": "3b7af0d098301018",
+        "width": 1080,
+        "height": 1350
+      },
+      "provider": "gpt-image-2.6-sunburst",
+      "modelId": "gpt-image-2.6-sunburst"
     }
   ]
 }
