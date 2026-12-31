@@ -34,6 +34,7 @@
 | 2026-08-30 | 7 / 7 | Weekday owned social (automation) | NO |
 | 2026-08-31 | REVIEW | TRAIN×EN FB+IG (`…122130159662773778` / IG `18105309032166116`) | Owned-social click → `/signup` |
 | 2026-11-25 | post-lock | DATE×EN `date-en-active-singles` — FB `…122143900232773778` / IG `17919741333469590` | NO (cold pod: AWS CLI + deps; single runner pass) |
+| 2026-12-31 | post-lock | TRAIN×ES `train-es-socio-entrenamiento` — FB `…122148504350773778` / IG `17967894690264418`; Admin SES `010001a2cc6ce9fd-…` | NO (cold pod: AWS CLI v2 on PATH + `scripts/growth` deps; first runner pass failed without CLI) |
 
 ## Exploit / explore (70/30)
 

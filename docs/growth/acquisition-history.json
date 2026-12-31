@@ -286,6 +286,26 @@
       "customers": 0,
       "outcome": "PUBLISHED",
       "notes": "Wed rotation; Admin SES 010001a2130721bb-…; cold pod needed AWS CLI v2 + npm ignore-scripts deps before runner succeeded"
+    },
+    {
+      "date": "2026-12-31",
+      "channel": "owned_social",
+      "platform": "facebook+instagram",
+      "market": "international",
+      "mode": "TRAIN",
+      "language": "es",
+      "hook": "train-es-socio-entrenamiento",
+      "destination": "/signup",
+      "campaign": "owned-facebook-train-es-20261231 / owned-instagram-train-es-20261231",
+      "contentId": "train-es-socio-entrenamiento",
+      "facebookPostId": "1138684902641972_122148504350773778",
+      "instagramPostId": "17967894690264418",
+      "traffic": null,
+      "signups": 0,
+      "profiles": 0,
+      "customers": 0,
+      "outcome": "PUBLISHED",
+      "notes": "Weekday automation; Admin SES 010001a2cc6ce9fd-a428b2c9-9940-4bb0-8fe9-e0a5b2539c3a-000000; cold pod required AWS CLI v2 on PATH + growth prefix deps before second runner pass"
     }
   ],
   "doNotRepeat": [
