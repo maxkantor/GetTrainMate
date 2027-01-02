@@ -138,6 +138,29 @@
         },
         "total_tokens": 1341
       }
+    },
+    {
+      "timestampUtc": "2027-01-02T14:03:54.521Z",
+      "model": "gpt-image-2.6-sunburst",
+      "size": "1024x1536",
+      "quality": "medium",
+      "mode": "DATE",
+      "contentId": "date-ru-po-interesam",
+      "attempt": 1,
+      "costUsd": 0.03508,
+      "usage": {
+        "input_tokens": 224,
+        "input_tokens_details": {
+          "image_tokens": 0,
+          "text_tokens": 224
+        },
+        "output_tokens": 1132,
+        "output_tokens_details": {
+          "image_tokens": 1132,
+          "text_tokens": 0
+        },
+        "total_tokens": 1356
+      }
     }
   ]
 }
